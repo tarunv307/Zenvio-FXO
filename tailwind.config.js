@@ -9,7 +9,7 @@ export default {
       colors: {
         // Zenvio FXO — Midnight Blue Premium SaaS Color System
         brand: {
-          50:  '#EFF6FF', // Light blue surfaces
+          50: '#EFF6FF', // Light blue surfaces
           100: '#DBEAFE',
           200: '#BFDBFE',
           300: '#93C5FD',
@@ -43,7 +43,7 @@ export default {
           error: '#DC2626',
         },
         gray: {
-          50:  '#F8FAFC', // Page background
+          50: '#F8FAFC', // Page background
           100: '#F1F5F9', // Light surface
           200: '#E2E8F0', // Border
           300: '#CBD5E1', // Subtle border
@@ -58,6 +58,8 @@ export default {
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['"Inter Tight"', 'Inter', 'system-ui', 'sans-serif'],
+        hand: ['Caveat', 'cursive'],
         mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
       },
       borderRadius: {

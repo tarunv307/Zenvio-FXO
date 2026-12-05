@@ -1,17 +1,51 @@
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+
+interface HealthIndicatorState {
+  status: 'checking' | 'healthy' | 'local-only';
+  checkedAt?: string;
+  aiTextConfigured?: boolean;
+  aiImageConfigured?: boolean;
+}
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
+  const [health, setHealth] = useState<HealthIndicatorState>({ status: 'checking' });
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/health')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (data && data.ok) {
+          setHealth({
+            status: 'healthy',
+            checkedAt: data.checkedAt,
+            aiTextConfigured: Boolean(data.services?.aiText?.configured),
+            aiImageConfigured: Boolean(data.services?.aiImage?.configured),
+          });
+        } else {
+          setHealth({ status: 'local-only' });
+        }
+      })
+      .catch(() => {
+        if (active) setHealth({ status: 'local-only' });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const links = {
     Tools: [
-      { label: 'All Tools', to: '/tools' },
-      { label: 'Background Remover', to: '/tools/background-remover' },
-      { label: 'Image Enhancer', to: '/tools/image-enhancer' },
-      { label: 'Image Cutout', to: '/tools/image-cutout' },
-      { label: 'Image Upscaler', to: '/tools/image-upscaler' },
-      { label: 'QR Studio', to: '/tools/qr-studio' },
+      { label: 'All Tools Directory', to: '/tools' },
       { label: 'PDF Tools', to: '/category/pdfkit' },
+      { label: 'Image Tools', to: '/category/imagekit' },
+      { label: 'Document Studio', to: '/document-studio' },
+      { label: 'AI Tools', to: '/category/aikit' },
+      { label: 'Developer Tools', to: '/category/devkit' },
+      { label: 'QR Studio', to: '/tools/qr-studio' },
     ],
     'Govt Jobs': [
       { label: 'All Government Jobs', to: '/jobs' },
@@ -73,11 +107,28 @@ export function Footer() {
           ))}
         </div>
 
-        {/* Privacy statement */}
+        {/* Privacy & Live Health statement */}
         <div className="border-t border-[#E2E8F0] pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-xs text-[#64748B]">
-            © {currentYear} Zenvio FXO. All rights reserved.
-          </p>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[#64748B]">
+            <span>© {currentYear} Zenvio FXO. All rights reserved.</span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 border border-[#E2E8F0] text-[11px]">
+              <span
+                className={`size-2 rounded-full ${
+                  health.status === 'healthy'
+                    ? 'bg-emerald-500'
+                    : health.status === 'checking'
+                    ? 'bg-blue-400 animate-pulse'
+                    : 'bg-amber-500'
+                }`}
+              />
+              {health.status === 'healthy' && health.checkedAt
+                ? `System Online • Checked ${new Date(health.checkedAt).toLocaleTimeString('en-IN')}`
+                : health.status === 'checking'
+                ? 'Checking backend health…'
+                : 'Client-Side Browser Mode (API Offline)'}
+            </span>
+          </div>
+
           <div className="flex items-center gap-1.5 text-xs text-[#1D4ED8] bg-[#EFF6FF] border border-blue-100 rounded-full px-3 py-1 font-medium">
             <svg className="size-3 text-[#2563EB]" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
               <path fillRule="evenodd" d="M2.166 4.999A11.954 11.954 0 0010 1.944A11.954 11.954 0 0017.834 5c.11.65.166 1.32.166 2.001 0 5.225-3.34 9.67-8 11.317C5.34 16.67 2 12.225 2 7c0-.682.057-1.35.166-2.001zm11.541 3.708a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />

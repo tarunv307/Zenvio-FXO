@@ -11,6 +11,25 @@ export type JobCategory =
 
 export type JobStatus = 'NEW' | 'APPLY NOW' | 'CLOSING SOON' | 'CLOSED';
 
+export type JobVerificationStatus = 'verified-live' | 'reference-curated' | 'unavailable';
+
+export type OfficialSourceId = 'upsc' | 'ssc' | 'tnpsc' | 'rrb' | 'sbi' | 'afcat' | 'mha';
+
+export interface OfficialJobSourceStatus {
+  id: OfficialSourceId;
+  name: string;
+  shortName: string;
+  category: JobCategory;
+  portalUrl: string;
+  notificationsUrl: string;
+  applyUrl: string;
+  status: 'verified' | 'reachable-unparsed' | 'unavailable';
+  httpStatus?: number | null;
+  verifiedCount: number;
+  lastCheckedAt: string;
+  message: string;
+}
+
 export interface EligibilityCriteria {
   education: string[];
   ageLimit: {
@@ -64,7 +83,7 @@ export interface GovtJob {
   vacancies: number | string;
   location: string;
   startDate: string; // ISO YYYY-MM-DD
-  lastDate: string; // ISO YYYY-MM-DD
+  lastDate: string; // ISO YYYY-MM-DD (or empty if deadline TBA on official circular)
   officialNotificationUrl: string;
   officialApplyUrl: string;
   sourceUrl: string;
@@ -80,6 +99,21 @@ export interface GovtJob {
   isAdmitCard?: boolean;
   isResult?: boolean;
   featured?: boolean;
+  verificationStatus?: JobVerificationStatus;
+  lastSyncedAt?: string;
+  sourceName?: string;
+}
+
+export interface JobsSyncResponse {
+  ok: boolean;
+  jobs: GovtJob[];
+  expiredRemovedCount: number;
+  duplicatesRemovedCount: number;
+  brokenLinksFilteredCount: number;
+  sources: OfficialJobSourceStatus[];
+  lastSyncedAt: string;
+  cacheHit: boolean;
+  dataMode: 'live-verified' | 'partial-live' | 'unavailable';
 }
 
 export interface JobCategoryMeta {
@@ -92,4 +126,3 @@ export interface JobCategoryMeta {
   bgColor: string;
   path: string;
 }
-

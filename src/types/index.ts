@@ -20,8 +20,10 @@ export interface Tool {
   description: string;
   category: ToolCategory;
   slug: string;
+  route: string;
   icon: string; // Lucide icon name
   status: ToolStatus;
+  order: number;
   tags: string[];
   isNew?: boolean;
   isFeatured?: boolean;
@@ -37,6 +39,8 @@ export interface ToolCategory_ {
   color: string;
   bgColor: string;
   textColor: string;
+  order: number;
+  route: string;
 }
 
 // ─── User Types ───────────────────────────────────────────────────────────────

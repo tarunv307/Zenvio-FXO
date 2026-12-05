@@ -4,11 +4,19 @@ import {
   JOB_CATEGORIES,
   getJobBySlug,
   getJobsByCategory,
-  getLatestJobs,
   searchGovtJobs,
   computeJobStatus,
   formatGovtDate,
+  deduplicateGovtJobs,
+  filterActiveGovtJobs,
+  isValidOfficialJobUrl,
 } from '../data/jobs';
+import {
+  OFFICIAL_JOB_SOURCES,
+  syncOfficialGovtJobs,
+  clearJobsCache,
+} from '../server/jobsHandler';
+import { getSystemHealthReport } from '../server/healthHandler';
 
 describe('Government Jobs Data System', () => {
   it('contains valid curated government jobs with required authoritative fields', () => {
@@ -27,13 +35,22 @@ describe('Government Jobs Data System', () => {
       expect(job.location).toBeTruthy();
       expect(job.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(job.lastDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(job.officialNotificationUrl).toMatch(/^https?:\/\//);
-      expect(job.sourceUrl).toMatch(/^https?:\/\//);
+      expect(isValidOfficialJobUrl(job.officialNotificationUrl)).toBe(true);
+      expect(isValidOfficialJobUrl(job.sourceUrl)).toBe(true);
       expect(job.lastVerifiedDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(job.overview).toBeTruthy();
       expect(job.officialSummary).toBeTruthy();
       expect(job.eligibilityCriteria.education.length).toBeGreaterThan(0);
       expect(job.eligibilityCriteria.ageLimit.description).toBeTruthy();
+    }
+  });
+
+  it('registers all 7 required official recruitment sources (UPSC, SSC, TNPSC, RRB, SBI, AFCAT, MHA)', () => {
+    const ids = OFFICIAL_JOB_SOURCES.map((s) => s.id);
+    expect(ids).toEqual(['upsc', 'ssc', 'tnpsc', 'rrb', 'sbi', 'afcat', 'mha']);
+    for (const src of OFFICIAL_JOB_SOURCES) {
+      expect(isValidOfficialJobUrl(src.portalUrl)).toBe(true);
+      expect(isValidOfficialJobUrl(src.notificationsUrl)).toBe(true);
     }
   });
 
@@ -75,13 +92,94 @@ describe('Government Jobs Data System', () => {
   });
 
   it('computes status based on application deadlines', () => {
-    // Expired job -> CLOSED
     const closedStatus = computeJobStatus('2020-01-01', '2020-02-01');
     expect(closedStatus).toBe('CLOSED');
 
-    // Future job with deadline > 7 days away
     const openStatus = computeJobStatus('2026-01-01', '2030-12-31');
     expect(openStatus).toBe('APPLY NOW');
+  });
+
+  it('removes expired jobs and broken non-official URLs from active listings', () => {
+    const refDate = new Date('2026-12-05T12:00:00Z');
+    const sample = [
+      { ...GOVT_JOBS[0], id: 'expired-1', slug: 'expired-1', lastDate: '2026-11-20' },
+      {
+        ...GOVT_JOBS[0],
+        id: 'broken-1',
+        slug: 'broken-1',
+        lastDate: '2026-12-25',
+        officialNotificationUrl: 'http://fake-untrusted-site.example.com/job',
+      },
+      { ...GOVT_JOBS[0], id: 'active-1', slug: 'active-1', lastDate: '2026-12-25' },
+    ];
+
+    const { active, expiredRemoved, brokenLinksRemoved } = filterActiveGovtJobs(sample, refDate);
+    expect(expiredRemoved).toBe(1);
+    expect(brokenLinksRemoved).toBe(1);
+    expect(active.map((j) => j.id)).toEqual(['active-1']);
+  });
+
+  it('deduplicates notifications and prefers live-verified entries', () => {
+    const dupes = [
+      {
+        ...GOVT_JOBS[0],
+        id: 'curated-upsc',
+        verificationStatus: 'reference-curated' as const,
+      },
+      {
+        ...GOVT_JOBS[0],
+        id: 'live-upsc',
+        verificationStatus: 'verified-live' as const,
+      },
+    ];
+
+    const { unique, duplicatesRemoved } = deduplicateGovtJobs(dupes);
+    expect(duplicatesRemoved).toBe(1);
+    expect(unique.length).toBe(1);
+    expect(unique[0].verificationStatus).toBe('verified-live');
+  });
+
+  it('syncs live official sources honestly and marks unreachable feeds unavailable without faking data', async () => {
+    clearJobsCache();
+    const mockFetcher = async (url: string) => {
+      if (url.includes('ssc.gov.in')) {
+        return new Response(
+          JSON.stringify([
+            {
+              title: 'Combined Graduate Level Recruitment Notification 2027',
+              url: '/notices/cgl-2027.pdf',
+              publishedAt: '2026-12-04',
+              lastDate: '2027-01-15',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('upsc.gov.in')) {
+        return new Response(
+          '<a href="/examinations/active-exams/cse-2027">Civil Services Examination 2027 Official Notification</a>',
+          { status: 200, headers: { 'Content-Type': 'text/html' } }
+        );
+      }
+      throw new Error('Network unreachable');
+    };
+
+    const result = await syncOfficialGovtJobs({
+      fetcher: mockFetcher,
+      referenceDate: new Date('2026-12-05T12:00:00Z'),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.jobs.length).toBe(2);
+    expect(result.jobs.every((j) => j.verificationStatus === 'verified-live')).toBe(true);
+
+    const ssc = result.sources.find((s) => s.id === 'ssc');
+    const upsc = result.sources.find((s) => s.id === 'upsc');
+    const tnpsc = result.sources.find((s) => s.id === 'tnpsc');
+    expect(ssc?.status).toBe('verified');
+    expect(upsc?.status).toBe('verified');
+    expect(tnpsc?.status).toBe('unavailable');
+    expect(result.dataMode).toBe('partial-live');
   });
 
   it('formats dates into human-readable strings', () => {
@@ -98,5 +196,11 @@ describe('Government Jobs Data System', () => {
     const tnpscResults = searchGovtJobs('Tamil Nadu');
     expect(tnpscResults.length).toBeGreaterThan(0);
   });
-});
 
+  it('reports real-time system health report with timestamp', () => {
+    const report = getSystemHealthReport();
+    expect(report.ok).toBe(true);
+    expect(report.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(report.services.govtJobs.officialSourcesCount).toBe(7);
+  });
+});

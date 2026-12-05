@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { SEO } from '../../components/common/SEO';
 import { getJobBySlug, JOB_CATEGORIES } from '../../data/jobs';
-import { computeJobStatus, formatGovtDate, getStatusBadgeStyle } from '../../data/jobs/helpers';
+import { computeJobStatus, formatGovtDate, getStatusBadgeStyle, isValidOfficialJobUrl } from '../../data/jobs/helpers';
 
 export function JobDetailPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -20,6 +20,9 @@ export function JobDetailPage() {
   const categoryMeta = JOB_CATEGORIES.find((c) => c.id === job.category);
   const status = computeJobStatus(job.startDate, job.lastDate);
   const badgeStyle = getStatusBadgeStyle(status);
+  const hasValidNotice = isValidOfficialJobUrl(job.officialNotificationUrl);
+  const hasValidApply = isValidOfficialJobUrl(job.officialApplyUrl);
+  const isLiveVerified = job.verificationStatus === 'verified-live';
 
   // SEO JSON-LD schema (JobPosting only included if job is active and not closed!)
   const jsonLdData: any[] = [
@@ -169,18 +172,18 @@ export function JobDetailPage() {
 
         {/* CTA Buttons */}
         <div className="flex flex-wrap items-center gap-3 pt-2">
-          {job.officialNotificationUrl && (
+          {hasValidNotice && (
             <a
               href={job.officialNotificationUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-[#0F172A] font-semibold rounded-xl text-xs sm:text-sm border border-[#E2E8F0] transition-colors"
             >
-              <FileText className="size-4 text-[#2563EB]" /> Official Notification PDF / Link <ExternalLink className="size-3.5" />
+              <FileText className="size-4 text-[#2563EB]" /> Official Notification Link <ExternalLink className="size-3.5" />
             </a>
           )}
 
-          {status !== 'CLOSED' && job.officialApplyUrl ? (
+          {status !== 'CLOSED' && hasValidApply ? (
             <a
               href={job.officialApplyUrl}
               target="_blank"
@@ -191,13 +194,13 @@ export function JobDetailPage() {
             </a>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-100 text-slate-500 rounded-xl text-xs font-semibold">
-              <Clock className="size-3.5" /> Application Period Closed
+              <Clock className="size-3.5" /> {status === 'CLOSED' ? 'Application Period Closed (Expired)' : 'Apply via Official Portal'}
             </span>
           )}
 
           <div className="ml-auto text-[11px] text-[#64748B] flex items-center gap-1.5">
-            <ShieldCheck className="size-4 text-[#16A34A]" />
-            Source Verified: {job.lastVerifiedDate}
+            <ShieldCheck className={`size-4 ${isLiveVerified ? 'text-[#16A34A]' : 'text-amber-600'}`} />
+            {isLiveVerified ? 'Live Synced:' : 'Reference Checked:'} {job.lastVerifiedDate}
           </div>
         </div>
       </div>

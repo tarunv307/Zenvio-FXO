@@ -25,8 +25,11 @@ export function PDFToPPTX() {
   const [file, setFile] = useState<File | null>(null);
   const [pdfInfo, setPdfInfo] = useState<{
     pageCount: number;
+    firstPageWidthPt: number;
+    firstPageHeightPt: number;
     aspectRatio: number;
     thumbnailDataUrl: string;
+    pageThumbnails: string[];
     hasDigitalText: boolean;
   } | null>(null);
 
@@ -108,19 +111,19 @@ export function PDFToPPTX() {
             <div className="p-4 rounded-xl border border-slate-200 bg-white">
               <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-800 mb-1">
                 <Layers className="size-4 text-blue-600" />
-                Preserve Original Layout Mode
+                Visually Faithful Mode (Fidelity-First)
               </div>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Maintains original slide dimensions, vector layout, colors, and positioning with editable text overlay.
+                Places crisp full-resolution PDF page renders at exact original proportions. Looks identical in PowerPoint, though slide visuals are image-based (text goes into Speaker Notes).
               </p>
             </div>
             <div className="p-4 rounded-xl border border-slate-200 bg-white">
               <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-800 mb-1">
                 <Edit3 className="size-4 text-indigo-600" />
-                Editable Content Mode
+                Editable Output Mode
               </div>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Extracts text, paragraphs, and tables into clean PowerPoint text shapes ready for deep editing.
+                Reconstructs positioned text boxes, real colors, bold/italic styles, font sizes, tables, shapes, and embedded images into editable PowerPoint objects.
               </p>
             </div>
           </div>
@@ -150,7 +153,9 @@ export function PDFToPPTX() {
                     <span>{pdfInfo?.pageCount || 1} slides</span>
                     <span>•</span>
                     <span className="capitalize">
-                      {pdfInfo?.aspectRatio && pdfInfo.aspectRatio > 1.5 ? '16:9 Widescreen' : 'Standard 4:3'}
+                      {pdfInfo
+                        ? `${Math.round(pdfInfo.firstPageWidthPt)}×${Math.round(pdfInfo.firstPageHeightPt)} pt`
+                        : 'Auto aspect'}
                     </span>
                     {!pdfInfo?.hasDigitalText && (
                       <span className="inline-flex items-center gap-1 text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full font-medium">
@@ -186,14 +191,14 @@ export function PDFToPPTX() {
                       <div className="flex items-center justify-between mb-1.5">
                         <div className="flex items-center gap-2">
                           <Layers className="size-4 text-blue-600" />
-                          <span className="text-sm font-bold text-slate-900">Preserve Original Layout</span>
+                          <span className="text-sm font-bold text-slate-900">Visually Faithful</span>
                         </div>
                         {mode === 'preserve-layout' && (
                           <div className="size-2 rounded-full bg-blue-600" />
                         )}
                       </div>
                       <p className="text-xs text-slate-600 leading-relaxed">
-                        Best for Canva, Figma, and graphic presentations. Locks exact visual design while making text boxes editable.
+                        Exact PDF visual replica using high-DPI full-slide page images with proportional sizing. Ideal for Canva/Figma designs (not directly text-editable).
                       </p>
                     </button>
 
@@ -209,14 +214,14 @@ export function PDFToPPTX() {
                       <div className="flex items-center justify-between mb-1.5">
                         <div className="flex items-center gap-2">
                           <Edit3 className="size-4 text-indigo-600" />
-                          <span className="text-sm font-bold text-slate-900">Editable Content</span>
+                          <span className="text-sm font-bold text-slate-900">Editable Output</span>
                         </div>
                         {mode === 'editable-content' && (
                           <div className="size-2 rounded-full bg-blue-600" />
                         )}
                       </div>
                       <p className="text-xs text-slate-600 leading-relaxed">
-                        Best for text-heavy documents and business decks. Rebuilds slides with clean PowerPoint text boxes, lists, and tables.
+                        Rebuilds slides with positioned text boxes, original colors, fonts, alignment, shapes, tables, and extracted images for full editing.
                       </p>
                     </button>
                   </div>
@@ -311,7 +316,7 @@ export function PDFToPPTX() {
                     <div>
                       <h4 className="text-sm font-bold text-emerald-950">Conversion Successful!</h4>
                       <p className="text-xs text-emerald-800 mt-0.5">
-                        Your editable presentation is ready • {formatBytes(result.metadata?.convertedSize || 0)} • {result.pageCount} slides
+                        {mode === 'preserve-layout' ? 'Visually faithful presentation' : 'Editable presentation'} ready • {formatBytes(result.metadata?.convertedSize || 0)} • {result.pageCount} slides
                       </p>
                     </div>
                   </div>
@@ -340,10 +345,34 @@ export function PDFToPPTX() {
                     <span className="text-xs font-bold uppercase text-blue-600 tracking-wider">After (Converted)</span>
                     <div className="mt-2 text-sm font-semibold text-slate-900">{result.filename}</div>
                     <div className="text-xs text-slate-500 mt-0.5">
-                      PowerPoint (.pptx) • {formatBytes(result.metadata?.convertedSize || 0)} • Fully editable
+                      PowerPoint (.pptx) • {formatBytes(result.metadata?.convertedSize || 0)} •{' '}
+                      {mode === 'preserve-layout' ? 'Visually faithful (image slides)' : 'Editable slides'}
                     </div>
                   </div>
                 </div>
+
+                {/* Page Visual Preview Strip */}
+                {pdfInfo?.pageThumbnails && pdfInfo.pageThumbnails.length > 0 && (
+                  <div className="space-y-2">
+                    <span className="text-xs font-bold uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
+                      <Eye className="size-3.5 text-blue-600" /> Slide Visual Preview ({pdfInfo.pageThumbnails.length} of {pdfInfo.pageCount} pages)
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {pdfInfo.pageThumbnails.map((thumb, idx) => (
+                        <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden p-1.5">
+                          <img
+                            src={thumb}
+                            alt={`Slide ${idx + 1} preview`}
+                            className="w-full h-28 object-contain rounded-lg bg-white"
+                          />
+                          <p className="text-[11px] font-medium text-slate-600 text-center mt-1">
+                            Slide {idx + 1}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Quality Notices */}
                 {result.warnings && result.warnings.length > 0 && (

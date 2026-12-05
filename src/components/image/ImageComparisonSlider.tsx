@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Columns, Eye, Download, RefreshCw, ZoomIn, Check } from 'lucide-react';
 
 interface ImageComparisonSliderProps {
@@ -24,6 +24,22 @@ export function ImageComparisonSlider({
   const [isDragging, setIsDragging] = useState(false);
   const [viewMode, setViewMode] = useState<'slider' | 'side-by-side' | 'processed-only'>('slider');
   const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const updateWidth = () => setContainerWidth(el.clientWidth || null);
+    updateWidth();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateWidth);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, [viewMode, originalSrc, processedSrc]);
 
   const handleMove = useCallback(
     (clientX: number) => {
@@ -117,15 +133,19 @@ export function ImageComparisonSlider({
           onTouchStart={() => setIsDragging(true)}
           onTouchEnd={() => setIsDragging(false)}
           onTouchMove={handleTouchMove}
-          className="relative w-full aspect-video max-h-[520px] rounded-2xl overflow-hidden border border-[#E2E8F0] select-none cursor-ew-resize bg-slate-900 shadow-card"
+          className={`relative w-full aspect-video max-h-[520px] rounded-2xl overflow-hidden border border-[#E2E8F0] select-none cursor-ew-resize shadow-card ${
+            isTransparent ? 'bg-white' : 'bg-slate-900'
+          }`}
         >
-          {/* Background pattern if transparent */}
+          {/* Crisp neutral checkerboard behind transparent PNGs (CSS only; never included in downloads) */}
           {isTransparent && (
             <div
-              className="absolute inset-0 z-0 opacity-40"
+              data-testid="transparency-checkerboard"
+              className="absolute inset-0 z-0"
               style={{
+                backgroundColor: '#ffffff',
                 backgroundImage:
-                  'linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)',
+                  'linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)',
                 backgroundSize: '16px 16px',
                 backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
               }}
@@ -144,15 +164,15 @@ export function ImageComparisonSlider({
 
           {/* Original (Left / Foreground) Image clipped to sliderPosition */}
           <div
-            className="absolute inset-0 overflow-hidden pointer-events-none"
+            className="absolute inset-0 overflow-hidden pointer-events-none bg-slate-900"
             style={{ width: `${sliderPosition}%` }}
           >
             <img
               src={originalSrc}
               alt={originalLabel}
-              className="absolute inset-0 w-full h-full object-contain max-w-none"
+              className="absolute inset-0 h-full object-contain max-w-none"
               style={{
-                width: containerRef.current ? `${containerRef.current.clientWidth}px` : '100%',
+                width: containerWidth ? `${containerWidth}px` : '100%',
                 height: '100%',
               }}
             />
@@ -183,13 +203,18 @@ export function ImageComparisonSlider({
           </div>
           <div className="flex flex-col gap-2">
             <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider">{processedLabel}</span>
-            <div className="relative aspect-video max-h-[400px] rounded-xl overflow-hidden border border-[#E2E8F0] bg-slate-900 flex items-center justify-center">
+            <div
+              className={`relative aspect-video max-h-[400px] rounded-xl overflow-hidden border border-[#E2E8F0] flex items-center justify-center ${
+                isTransparent ? 'bg-white' : 'bg-slate-900'
+              }`}
+            >
               {isTransparent && (
                 <div
-                  className="absolute inset-0 z-0 opacity-40"
+                  className="absolute inset-0 z-0"
                   style={{
+                    backgroundColor: '#ffffff',
                     backgroundImage:
-                      'linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)',
+                      'linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)',
                     backgroundSize: '16px 16px',
                     backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
                   }}
@@ -202,13 +227,18 @@ export function ImageComparisonSlider({
       )}
 
       {viewMode === 'processed-only' && (
-        <div className="relative w-full aspect-video max-h-[520px] rounded-2xl overflow-hidden border border-[#E2E8F0] bg-slate-900 flex items-center justify-center shadow-card">
+        <div
+          className={`relative w-full aspect-video max-h-[520px] rounded-2xl overflow-hidden border border-[#E2E8F0] flex items-center justify-center shadow-card ${
+            isTransparent ? 'bg-white' : 'bg-slate-900'
+          }`}
+        >
           {isTransparent && (
             <div
-              className="absolute inset-0 z-0 opacity-40"
+              className="absolute inset-0 z-0"
               style={{
+                backgroundColor: '#ffffff',
                 backgroundImage:
-                  'linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)',
+                  'linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)',
                 backgroundSize: '16px 16px',
                 backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
               }}

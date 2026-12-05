@@ -32,6 +32,34 @@ function aiDevServerPlugin(): Plugin {
           return;
         }
 
+        if (pathname === '/api/health' && req.method === 'GET') {
+          const { getSystemHealthReport } = await import('./src/server/healthHandler');
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(getSystemHealthReport()));
+          return;
+        }
+
+        if (pathname === '/api/jobs' && req.method === 'GET') {
+          try {
+            const { syncOfficialGovtJobs } = await import('./src/server/jobsHandler');
+            const forceRefresh = rawUrl.includes('refresh=1') || rawUrl.includes('refresh=true');
+            const result = await syncOfficialGovtJobs({ forceRefresh });
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify(result));
+          } catch (err: any) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(
+              JSON.stringify({
+                ok: false,
+                error: err?.message || 'Failed to sync government jobs.',
+                lastSyncedAt: new Date().toISOString(),
+              })
+            );
+          }
+          return;
+        }
+
         if (pathname === '/api/image' && req.method === 'POST') {
           const { executeImageRequest, checkImageRateLimit } = await import('./src/server/imageHandler');
           const clientIp = req.socket?.remoteAddress || '127.0.0.1';

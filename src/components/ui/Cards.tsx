@@ -18,7 +18,7 @@ export function ToolCard({ tool, compact = false }: ToolCardProps) {
 
   return (
     <Link
-      to={`/tools/${tool.slug}`}
+      to={tool.route || `/tools/${tool.slug}`}
       className="tool-card group block"
       aria-label={`${tool.name} — ${tool.description}`}
     >
@@ -79,7 +79,7 @@ export function CategoryCard({ categoryId, toolCount }: CategoryCardProps) {
 
   return (
     <Link
-      to={`/category/${categoryId}`}
+      to={category.route || `/category/${categoryId}`}
       className="group block p-5 bg-white border border-[#E2E8F0] rounded-xl shadow-card
         hover:shadow-card-hover hover:border-blue-300 transition-all duration-200"
     >

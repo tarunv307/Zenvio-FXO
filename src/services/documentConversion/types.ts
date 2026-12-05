@@ -8,6 +8,7 @@ export type DocumentFormat =
   | 'html';
 
 export type PptxConversionMode = 'preserve-layout' | 'editable-content';
+export type DocxConversionMode = 'preserve-layout' | 'editable-content';
 
 export interface ConversionProgress {
   stage: string;
@@ -21,12 +22,17 @@ export type ProgressCallback = (progress: ConversionProgress) => void;
 export interface ExtractedTextItem {
   text: string;
   x: number; // in PDF points (from left)
-  y: number; // in PDF points (from bottom in PDF coords, or top normalized)
+  y: number; // in PDF points (from top)
   width: number;
   height: number;
   fontSize: number;
   fontFamily?: string;
-  color?: string;
+  rawFontName?: string;
+  bold?: boolean;
+  italic?: boolean;
+  color?: string; // 6-char uppercase hex e.g. '0F172A'
+  bgColor?: string; // local sampled background hex
+  rotationDeg?: number;
   hasEol?: boolean;
 }
 
@@ -38,9 +44,29 @@ export interface ExtractedTextBlock {
   height: number;
   fontSize: number;
   fontFamily?: string;
+  color?: string;
+  bgColor?: string;
+  bold?: boolean;
+  italic?: boolean;
+  alignment?: 'left' | 'center' | 'right';
+  lineHeightPt?: number;
+  rotationDeg?: number;
   isHeading?: boolean;
   isListItem?: boolean;
   lines: string[];
+  lineItems?: ExtractedTextItem[][];
+}
+
+export interface ExtractedGraphicRegion {
+  type: 'image' | 'shape';
+  x: number; // PDF pt
+  y: number; // PDF pt
+  width: number;
+  height: number;
+  imageDataUrl?: string;
+  fillColor?: string; // 6-char hex
+  strokeColor?: string; // 6-char hex
+  lineWidthPt?: number;
 }
 
 export interface TableCell {
@@ -64,8 +90,11 @@ export interface RenderedPdfPage {
   aspectRatio: number;
   canvas: HTMLCanvasElement;
   imageDataUrl: string;
+  pageBgColor?: string;
   textItems: ExtractedTextItem[];
   textBlocks: ExtractedTextBlock[];
+  graphics?: ExtractedGraphicRegion[];
+  tables?: ExtractedTable[];
   hasDigitalText: boolean;
   totalTextLength: number;
 }
@@ -78,8 +107,11 @@ export interface PdfToPptxOptions {
 }
 
 export interface PdfToDocxOptions {
+  mode?: DocxConversionMode;
   includeImages?: boolean;
   detectTables?: boolean;
+  enableOcr?: boolean;
+  ocrLanguage?: string;
   onProgress?: ProgressCallback;
 }
 

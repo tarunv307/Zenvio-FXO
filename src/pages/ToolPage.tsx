@@ -1,6 +1,6 @@
 import React from 'react';
 import { useParams, Navigate } from 'react-router-dom';
-import { getToolBySlug, CATEGORIES } from '../data/tools';
+import { getToolBySlug, getOrderedCategories, resolveToolSlugAlias } from '../data/tools';
 import { ToolPageLayout } from '../components/layout/ToolPageLayout';
 import { SEO } from '../components/common/SEO';
 
@@ -74,7 +74,6 @@ const LoremIpsum            = React.lazy(() => import('./tools/LoremIpsum').then
 const TimestampConverter    = React.lazy(() => import('./tools/TimestampConverter').then((m) => ({ default: m.TimestampConverter })));
 const HTMLEntityEncoder     = React.lazy(() => import('./tools/HTMLEntityEncoder').then((m) => ({ default: m.HTMLEntityEncoder })));
 const URLParser             = React.lazy(() => import('./tools/URLParser').then((m) => ({ default: m.URLParser })));
-const QRCodeGenerator       = React.lazy(() => import('./tools/QRCodeGenerator').then((m) => ({ default: m.QRCodeGenerator })));
 const QRCodeScanner         = React.lazy(() => import('./tools/QRCodeScanner').then((m) => ({ default: m.QRCodeScanner })));
 const AspectRatioCalc       = React.lazy(() => import('./tools/AspectRatioCalculator').then((m) => ({ default: m.AspectRatioCalculator })));
 const FileSizeCalc          = React.lazy(() => import('./tools/FileSizeCalculator').then((m) => ({ default: m.FileSizeCalculator })));
@@ -175,7 +174,6 @@ const TOOL_COMPONENTS: Record<string, React.ComponentType> = {
   'timestamp-converter':    TimestampConverter,
   'html-entity-encoder':    HTMLEntityEncoder,
   'url-parser':             URLParser,
-  'qr-code-generator':      QRStudio,
   'qr-studio':              QRStudio,
   'qr-code-scanner':        QRCodeScanner,
   'aspect-ratio-calculator': AspectRatioCalc,
@@ -223,13 +221,20 @@ function ToolLoadingFallback() {
 
 export function ToolPage() {
   const { slug } = useParams<{ slug: string }>();
-  const tool = getToolBySlug(slug || '');
+  const rawSlug = slug || '';
+  const canonicalSlug = resolveToolSlugAlias(rawSlug);
+
+  if (canonicalSlug !== rawSlug) {
+    return <Navigate to={`/tools/${canonicalSlug}`} replace />;
+  }
+
+  const tool = getToolBySlug(canonicalSlug);
 
   if (!tool) {
     return <Navigate to="/tools" replace />;
   }
 
-  const category = CATEGORIES.find((c) => c.id === tool.category);
+  const category = getOrderedCategories().find((c) => c.id === tool.category);
 
   const toolSchema = [
     {

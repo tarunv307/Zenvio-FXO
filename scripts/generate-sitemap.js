@@ -9,35 +9,35 @@ const projectRoot = path.resolve(__dirname, '..');
 const BASE_URL = 'https://zenvio-fxo.vercel.app';
 const TODAY = new Date().toISOString().split('T')[0];
 
-// 1. Read tools.ts
+// 1. Parse CATEGORIES and RAW_TOOLS directly from centralized src/data/tools.ts
 const toolsFilePath = path.join(projectRoot, 'src', 'data', 'tools.ts');
 const toolsContent = fs.readFileSync(toolsFilePath, 'utf8');
 
-// Extract category IDs
-const categoryMatches = toolsContent.matchAll(/id:\s*'([a-z0-9_-]+)'/g);
-const categories = [];
-for (const match of categoryMatches) {
-  const id = match[1];
-  if (['imagekit', 'pdfkit', 'dockit', 'studentkit', 'careerkit', 'devkit', 'mediakit', 'privacykit', 'qrkit', 'aikit'].includes(id)) {
-    if (!categories.includes(id)) {
-      categories.push(id);
-    }
-  }
-}
+const categoriesBlockMatch = toolsContent.match(
+  /export const CATEGORIES:\s*ToolCategory_\[\]\s*=\s*(\[[\s\S]*?\]);/
+);
+const rawToolsBlockMatch = toolsContent.match(
+  /const RAW_TOOLS:\s*Tool\[\]\s*=\s*(\[[\s\S]*?\]);/
+);
 
-// Extract live tool slugs
-const slugMatches = toolsContent.matchAll(/slug:\s*'([a-z0-9_-]+)'/g);
+const parsedCategories = categoriesBlockMatch ? JSON.parse(categoriesBlockMatch[1]) : [];
+const parsedTools = rawToolsBlockMatch ? JSON.parse(rawToolsBlockMatch[1]) : [];
+
+const categories = parsedCategories
+  .slice()
+  .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
+  .map((c) => c.id);
+
 const toolSlugs = [];
-for (const match of slugMatches) {
-  const slug = match[1];
-  if (!toolSlugs.includes(slug)) {
-    toolSlugs.push(slug);
+for (const tool of parsedTools) {
+  if (tool.status !== 'coming-soon' && tool.slug && !toolSlugs.includes(tool.slug)) {
+    toolSlugs.push(tool.slug);
   }
 }
 
-// 2. Read Government Jobs data
+// 2. Read Government Jobs data (only active or curated detail routes)
 const jobsFilePath = path.join(projectRoot, 'src', 'data', 'jobs', 'curatedJobs.ts');
-let jobSlugs = [];
+const jobSlugs = [];
 if (fs.existsSync(jobsFilePath)) {
   const jobsContent = fs.readFileSync(jobsFilePath, 'utf8');
   const jobSlugMatches = jobsContent.matchAll(/slug:\s*'([a-z0-9_-]+)'/g);
@@ -62,15 +62,10 @@ const govtJobCategories = [
 ];
 
 const urls = [
-  // Homepage
   { loc: `${BASE_URL}/`, priority: '1.0', changefreq: 'daily' },
-  // Tools index
   { loc: `${BASE_URL}/tools`, priority: '0.9', changefreq: 'daily' },
-  // Document Studio Hub
   { loc: `${BASE_URL}/document-studio`, priority: '0.9', changefreq: 'daily' },
-  // Government Jobs Portal Home
   { loc: `${BASE_URL}/jobs`, priority: '0.9', changefreq: 'daily' },
-  // Static informative pages
   { loc: `${BASE_URL}/about`, priority: '0.6', changefreq: 'monthly' },
   { loc: `${BASE_URL}/faq`, priority: '0.6', changefreq: 'weekly' },
   { loc: `${BASE_URL}/privacy`, priority: '0.5', changefreq: 'monthly' },
@@ -78,7 +73,6 @@ const urls = [
   { loc: `${BASE_URL}/contact`, priority: '0.5', changefreq: 'monthly' },
 ];
 
-// Add tool category pages
 for (const cat of categories) {
   urls.push({
     loc: `${BASE_URL}/category/${cat}`,
@@ -87,7 +81,6 @@ for (const cat of categories) {
   });
 }
 
-// Add Government Jobs category pages
 for (const jobCat of govtJobCategories) {
   urls.push({
     loc: `${BASE_URL}/jobs/${jobCat}`,
@@ -96,7 +89,6 @@ for (const jobCat of govtJobCategories) {
   });
 }
 
-// Add tool pages
 for (const slug of toolSlugs) {
   urls.push({
     loc: `${BASE_URL}/tools/${slug}`,
@@ -105,7 +97,6 @@ for (const slug of toolSlugs) {
   });
 }
 
-// Add individual Government Job pages
 for (const slug of jobSlugs) {
   urls.push({
     loc: `${BASE_URL}/jobs/${slug}`,
@@ -132,4 +123,6 @@ ${urls
 const outputPath = path.join(projectRoot, 'public', 'sitemap.xml');
 fs.writeFileSync(outputPath, xml, 'utf8');
 
-console.log(`Successfully generated sitemap.xml with ${urls.length} verified URLs at ${outputPath}`);
+console.log(
+  `Successfully generated sitemap.xml with ${urls.length} verified URLs (${categories.length} categories, ${toolSlugs.length} tools) at ${outputPath}`
+);

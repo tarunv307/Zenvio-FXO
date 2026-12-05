@@ -6,7 +6,8 @@ import {
   Code2, Play, ShieldCheck, QrCode, Grid3X3, Sparkles,
   Building2, Landmark, CheckCircle2
 } from 'lucide-react';
-import { TOOLS } from '../../data/tools';
+import * as Icons from 'lucide-react';
+import { getOrderedCategories } from '../../data/tools';
 import { searchGlobal, GlobalSearchResultItem } from '../../utils/search';
 import { debounce } from '../../utils/file';
 import { useAuth } from '../../context/AuthContext';
@@ -161,15 +162,14 @@ export function SearchBar({ className = '', placeholder = 'Search tools, jobs, c
                 <p className="text-sm font-semibold text-[#0F172A] truncate">{item.title}</p>
                 <p className="text-xs text-[#64748B] truncate">{item.description}</p>
               </div>
-              <span className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
-                item.type === 'govt-job'
-                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                  : item.type === 'job-category'
+              <span className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${item.type === 'govt-job'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : item.type === 'job-category'
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   : item.type === 'tool-category'
-                  ? 'bg-purple-50 text-purple-700 border-purple-200'
-                  : 'bg-slate-100 text-slate-600 border-slate-200'
-              }`}>
+                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}>
                 {item.badge}
               </span>
             </button>
@@ -202,20 +202,15 @@ export function SearchBar({ className = '', placeholder = 'Search tools, jobs, c
   );
 }
 
-// ─── Nav Category Items ────────────────────────────────────────────────────────
+// ─── Nav Category Items (Derived directly from Centralized Registry) ──────────
 
-const NAV_CATEGORIES = [
-  { id: 'aikit',      label: 'AI Tools',   icon: Sparkles,       path: '/category/aikit' },
-  { id: 'qrkit',      label: 'QRKit',      icon: QrCode,         path: '/category/qrkit' },
-  { id: 'imagekit',   label: 'ImageKit',   icon: Image,          path: '/category/imagekit' },
-  { id: 'pdfkit',     label: 'PDFKit',     icon: FileText,       path: '/category/pdfkit' },
-  { id: 'dockit',     label: 'DocKit',     icon: FileEdit,       path: '/category/dockit' },
-  { id: 'studentkit', label: 'StudentKit', icon: GraduationCap,  path: '/category/studentkit' },
-  { id: 'careerkit',  label: 'CareerKit',  icon: Briefcase,      path: '/category/careerkit' },
-  { id: 'devkit',     label: 'DevKit',     icon: Code2,          path: '/category/devkit' },
-  { id: 'mediakit',   label: 'MediaKit',   icon: Play,           path: '/category/mediakit' },
-  { id: 'privacykit', label: 'PrivacyKit', icon: ShieldCheck,    path: '/category/privacykit' },
-];
+const NAV_CATEGORIES = getOrderedCategories().map((cat) => ({
+  id: cat.id,
+  label: cat.name,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  icon: ((Icons as any)[cat.icon] || Icons.Grid3X3) as React.ElementType,
+  path: cat.route,
+}));
 
 // ─── Main Header ──────────────────────────────────────────────────────────────
 
@@ -227,9 +222,9 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <header className="hero-header-enter sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center gap-4 h-14">
+          <div className="flex items-center gap-3 sm:gap-4 h-14">
             {/* Logo */}
             <Logo size="sm" />
 
@@ -311,10 +306,9 @@ export function Header() {
                         role="menuitem"
                         onClick={() => setCategoriesOpen(false)}
                         className={({ isActive }) =>
-                          `flex items-center gap-2.5 px-3.5 py-2 text-sm font-medium transition-colors ${
-                            isActive
-                              ? 'bg-[#EFF6FF] text-[#2563EB] font-semibold'
-                              : 'text-[#475569] hover:bg-[#EFF6FF] hover:text-[#2563EB]'
+                          `flex items-center gap-2.5 px-3.5 py-2 text-sm font-medium transition-colors ${isActive
+                            ? 'bg-[#EFF6FF] text-[#2563EB] font-semibold'
+                            : 'text-[#475569] hover:bg-[#EFF6FF] hover:text-[#2563EB]'
                           }`
                         }
                       >
@@ -332,24 +326,33 @@ export function Header() {
               <SearchBar />
             </div>
 
-            {/* Mobile Search Toggle */}
-            <button
-              className="md:hidden ml-auto p-2 rounded-lg text-[#64748B] hover:bg-slate-100 transition-colors"
-              onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-              aria-label="Toggle search"
-            >
-              <Search className="size-5" />
-            </button>
+            {/* Mobile Search Toggle, Compact Sign Up & Menu Toggle */}
+            <div className="md:hidden ml-auto flex items-center gap-1.5">
+              {!user && (
+                <Link
+                  to="/auth/sign-up"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#2563EB] text-white rounded-lg hover:bg-[#1D4ED8] transition-colors shadow-xs whitespace-nowrap"
+                >
+                  Sign Up
+                </Link>
+              )}
+              <button
+                className="p-2 rounded-lg text-[#64748B] hover:bg-slate-100 transition-colors"
+                onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
+                aria-label="Toggle search"
+              >
+                <Search className="size-5" />
+              </button>
 
-            {/* Mobile Menu Toggle */}
-            <button
-              className="md:hidden p-2 rounded-lg text-[#64748B] hover:bg-slate-100 transition-colors"
-              onClick={() => setMobileOpen(!mobileOpen)}
-              aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-              aria-expanded={mobileOpen}
-            >
-              {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
-            </button>
+              <button
+                className="p-2 rounded-lg text-[#64748B] hover:bg-slate-100 transition-colors"
+                onClick={() => setMobileOpen(!mobileOpen)}
+                aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={mobileOpen}
+              >
+                {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+              </button>
+            </div>
 
             {/* Auth (Desktop) */}
             <div className="hidden md:flex items-center gap-2">

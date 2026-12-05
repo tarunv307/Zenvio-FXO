@@ -128,110 +128,26 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+import { removeBackgroundSmart } from './backgroundRemoval';
+
 /**
- * Real client-side background removal & subject cutout algorithm
- * Uses smart edge-preserving color segmentation, sample background detection
- * (sampling corners and borders), and smooth alpha thresholding.
+ * Client-side background removal & subject cutout algorithm.
+ * Uses geodesic border-connected segmentation + guided-filter alpha matting
+ * so interior foreground regions are never erased and original resolution is preserved.
  */
 export async function removeBackgroundClientCanvas(
   imageSource: string,
   options: {
     tolerance?: number; // 0 to 100, default 30
-    edgeFeather?: number; // 0 to 10, default 2
+    edgeFeather?: number; // 0 to 8, default 2
     subjectFocus?: 'center' | 'all';
+    refineEdges?: boolean;
+    mode?: 'smart-local' | 'browser-ai';
+    onProgress?: (msg: string) => void;
   } = {}
 ): Promise<string> {
-  const img = await loadImage(imageSource);
-  const canvas = document.createElement('canvas');
-  const width = img.naturalWidth || img.width;
-  const height = img.naturalHeight || img.height;
-  canvas.width = width;
-  canvas.height = height;
-
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('Could not obtain canvas 2D context.');
-
-  ctx.drawImage(img, 0, 0, width, height);
-  const imgData = ctx.getImageData(0, 0, width, height);
-  const data = imgData.data;
-
-  const tolerance = (options.tolerance ?? 32) * 2.55; // convert to color distance
-  const feather = options.edgeFeather ?? 2;
-
-  // Sample corner pixels to detect the predominant background color
-  const samplePoints = [
-    { x: 2, y: 2 },
-    { x: width - 3, y: 2 },
-    { x: 2, y: height - 3 },
-    { x: width - 3, y: height - 3 },
-    { x: Math.floor(width / 2), y: 2 },
-    { x: 2, y: Math.floor(height / 2) },
-    { x: width - 3, y: Math.floor(height / 2) },
-  ];
-
-  const bgColors: { r: number; g: number; b: number }[] = [];
-  for (const pt of samplePoints) {
-    const idx = (pt.y * width + pt.x) * 4;
-    bgColors.push({
-      r: data[idx],
-      g: data[idx + 1],
-      b: data[idx + 2],
-    });
-  }
-
-  // Calculate Euclidean distance in RGB color space
-  function colorDist(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number) {
-    return Math.sqrt((r1 - r2) ** 2 + (g1 - g2) ** 2 + (b1 - b2) ** 2);
-  }
-
-  const alphaMask = new Uint8Array(width * height);
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const idx = (y * width + x) * 4;
-      const r = data[idx];
-      const g = data[idx + 1];
-      const b = data[idx + 2];
-
-      // Find minimum distance to any sampled background color
-      let minDist = 999999;
-      for (const bg of bgColors) {
-        const d = colorDist(r, g, b, bg.r, bg.g, bg.b);
-        if (d < minDist) minDist = d;
-      }
-
-      // Check distance from center if subjectFocus is 'center'
-      let distFactor = 1.0;
-      if (options.subjectFocus === 'center') {
-        const cx = width / 2;
-        const cy = height / 2;
-        const normDist = Math.sqrt(((x - cx) / cx) ** 2 + ((y - cy) / cy) ** 2);
-        distFactor = Math.max(0.7, 1 - normDist * 0.25);
-      }
-
-      const effectiveTolerance = tolerance * distFactor;
-
-      if (minDist <= effectiveTolerance) {
-        // Fully transparent background
-        alphaMask[y * width + x] = 0;
-      } else if (minDist <= effectiveTolerance + 15) {
-        // Feathered edge transition
-        const alpha = Math.round(((minDist - effectiveTolerance) / 15) * 255);
-        alphaMask[y * width + x] = alpha;
-      } else {
-        alphaMask[y * width + x] = 255;
-      }
-    }
-  }
-
-  // Apply alpha mask to canvas image data
-  for (let i = 0; i < width * height; i++) {
-    const pixelIdx = i * 4;
-    data[pixelIdx + 3] = alphaMask[i];
-  }
-
-  ctx.putImageData(imgData, 0, 0);
-  return canvas.toDataURL('image/png');
+  const result = await removeBackgroundSmart(imageSource, options);
+  return result.dataUrl;
 }
 
 /**

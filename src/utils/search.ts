@@ -1,6 +1,6 @@
 import type { Tool, SearchResult } from '../types';
 import { TOOLS, CATEGORIES } from '../data/tools';
-import { GOVT_JOBS, JOB_CATEGORIES } from '../data/jobs';
+import { getActiveGovtJobs, JOB_CATEGORIES } from '../data/jobs';
 
 /**
  * Simple client-side full-text search for tools.
@@ -117,8 +117,8 @@ export function searchGlobal(query: string): GlobalSearchResultItem[] {
         type: 'tool',
         title: tool.name,
         description: tool.description,
-        badge: tool.category.replace('kit', ' Kit'),
-        path: `/tools/${tool.slug}`,
+        badge: CATEGORIES.find((c) => c.id === tool.category)?.name || tool.category,
+        path: tool.route || `/tools/${tool.slug}`,
         score,
       });
     }
@@ -150,8 +150,8 @@ export function searchGlobal(query: string): GlobalSearchResultItem[] {
     }
   }
 
-  // 3. Search Government Jobs
-  for (const job of GOVT_JOBS) {
+  // 3. Search Active Government Jobs (expired notifications excluded)
+  for (const job of getActiveGovtJobs()) {
     let score = 0;
     const titleLower = job.title.toLowerCase();
     const orgLower = job.organization.toLowerCase();

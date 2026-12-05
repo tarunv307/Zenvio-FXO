@@ -1,18 +1,42 @@
 import PptxGenJS from 'pptxgenjs';
 import {
+  detectTablesFromBlocks,
   loadPdfDocument,
   processFullPdfPage,
 } from './pdfRenderer';
 import { performOcrOnCanvas } from './ocrService';
 import type {
-  PdfToPptxOptions,
   ConversionResult,
   ExtractedTextBlock,
+  PdfToPptxOptions,
 } from './types';
 
+function computeContainFit(
+  pageW: number,
+  pageH: number,
+  slideW: number,
+  slideH: number
+): { offsetX: number; offsetY: number; drawW: number; drawH: number } {
+  const safePageW = Math.max(1, pageW);
+  const safePageH = Math.max(1, pageH);
+  const scale = Math.min(slideW / safePageW, slideH / safePageH);
+  const drawW = safePageW * scale;
+  const drawH = safePageH * scale;
+  return {
+    offsetX: Math.max(0, (slideW - drawW) / 2),
+    offsetY: Math.max(0, (slideH - drawH) / 2),
+    drawW,
+    drawH,
+  };
+}
+
 /**
- * Convert a PDF file (ArrayBuffer) to a PowerPoint presentation (.pptx)
- * with two conversion modes: 'preserve-layout' and 'editable-content'.
+ * Convert a PDF file (ArrayBuffer) to PowerPoint (.pptx):
+ * - 'preserve-layout' (Visually Faithful): renders each page cleanly as a crisp proportional slide image
+ *   with extracted text stored in Speaker Notes (zero overlapping duplicate text overlays).
+ * - 'editable-content' (Editable Output): reconstructs background color, vector rectangles/lines,
+ *   cropped embedded images, aligned tables, and styled text boxes with exact font size, color,
+ *   bold/italic, rotation, and coordinates.
  */
 export async function convertPdfToPptx(
   pdfBuffer: ArrayBuffer,
@@ -35,7 +59,6 @@ export async function convertPdfToPptx(
     throw new Error('PDF document contains no pages.');
   }
 
-  // Create PPTX Presentation
   const pptx = new PptxGenJS();
   pptx.author = 'Zenvio FXO Document Studio';
   pptx.company = 'Zenvio FXO';
@@ -43,25 +66,21 @@ export async function convertPdfToPptx(
 
   let ocrAppliedAnyPage = false;
 
-  // Process first page to define layout dimensions
+  // Match slide layout accurately to Page 1 PDF dimensions (OOXML supports 1..56 inches)
   const firstPage = await pdfDoc.getPage(1);
   const firstViewport = firstPage.getViewport({ scale: 1.0 });
-  const baseWidthPt = firstViewport.width;
-  const baseHeightPt = firstViewport.height;
+  const slideWidthInches = Math.max(1, Math.min(56, Math.round((firstViewport.width / 72) * 1000) / 1000));
+  const slideHeightInches = Math.max(1, Math.min(56, Math.round((firstViewport.height / 72) * 1000) / 1000));
 
-  // Calculate slide dimensions in inches (72 points = 1 inch)
-  const slideWidthInches = Math.round((baseWidthPt / 72) * 100) / 100;
-  const slideHeightInches = Math.round((baseHeightPt / 72) * 100) / 100;
-
-  // Define layout to perfectly match the PDF page dimensions
   pptx.defineLayout({
     name: 'PDF_MATCHED_LAYOUT',
-    width: Math.max(5, slideWidthInches),
-    height: Math.max(4, slideHeightInches),
+    width: slideWidthInches,
+    height: slideHeightInches,
   });
   pptx.layout = 'PDF_MATCHED_LAYOUT';
 
-  // Process all pages
+  const renderScale = mode === 'preserve-layout' ? 2.4 : 2.0;
+
   for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
     const pagePercent = Math.round(15 + ((pageNum - 1) / totalPages) * 70);
     onProgress?.({
@@ -72,138 +91,199 @@ export async function convertPdfToPptx(
     });
 
     const page = await pdfDoc.getPage(pageNum);
-    const fullPage = await processFullPdfPage(page, pageNum, 2.0);
-
+    const fullPage = await processFullPdfPage(page, pageNum, renderScale);
     const slide = pptx.addSlide();
-    let textBlocksToUse = fullPage.textBlocks;
 
-    // Check if this page is a scanned document (little to no digital text)
+    const fit = computeContainFit(
+      fullPage.widthPt,
+      fullPage.heightPt,
+      slideWidthInches,
+      slideHeightInches
+    );
+    const ptToInX = fit.drawW / (fullPage.widthPt || 1);
+    const ptToInY = fit.drawH / (fullPage.heightPt || 1);
+
+    let textBlocksToUse: ExtractedTextBlock[] = fullPage.textBlocks;
     const isScanned = !fullPage.hasDigitalText || fullPage.totalTextLength < 25;
-    if (isScanned) {
-      if (enableOcr) {
-        onProgress?.({
-          stage: `Running OCR on scanned slide ${pageNum}...`,
-          percent: pagePercent + 5,
-          currentPage: pageNum,
-          totalPages,
-        });
 
-        const ocrBlocks = await performOcrOnCanvas(
-          fullPage.canvas,
-          fullPage.widthPt,
-          fullPage.heightPt,
-          options.ocrLanguage || 'eng'
-        );
+    if (isScanned && enableOcr) {
+      onProgress?.({
+        stage: `Running OCR on scanned slide ${pageNum}...`,
+        percent: pagePercent + 4,
+        currentPage: pageNum,
+        totalPages,
+      });
 
-        if (ocrBlocks.length > 0) {
-          textBlocksToUse = ocrBlocks;
-          ocrAppliedAnyPage = true;
-        } else {
-          warnings.push(`Slide ${pageNum}: Page appears to be an image/scan with low-contrast text.`);
-        }
-      } else {
-        warnings.push(`Slide ${pageNum}: No selectable digital text found. Enable OCR for scanned slides.`);
+      const ocrBlocks = await performOcrOnCanvas(
+        fullPage.canvas,
+        fullPage.widthPt,
+        fullPage.heightPt,
+        options.ocrLanguage || 'eng'
+      );
+      if (ocrBlocks.length > 0) {
+        textBlocksToUse = ocrBlocks;
+        ocrAppliedAnyPage = true;
+      } else if (mode === 'editable-content') {
+        warnings.push(`Slide ${pageNum}: No selectable text or legible OCR detected; placed slide visual image.`);
       }
     }
 
     if (mode === 'preserve-layout') {
-      // ─── Mode 1: Preserve Original Layout ────────────────────────────────────
-      // 1. Full-fidelity background render of the original page
+      // ─── Mode 1: Visually Faithful (Fidelity-First) ───────────────────────────
+      // Place clean crisp rendered page without overlapping opaque text boxes or duplicate fonts
+      if (fit.offsetX > 0 || fit.offsetY > 0) {
+        slide.background = { color: fullPage.pageBgColor || 'FFFFFF' };
+      }
       slide.addImage({
         data: fullPage.imageDataUrl,
-        x: 0,
-        y: 0,
-        w: slideWidthInches,
-        h: slideHeightInches,
+        x: fit.offsetX,
+        y: fit.offsetY,
+        w: fit.drawW,
+        h: fit.drawH,
       });
 
-      // 2. Reconstruct editable text boxes mapped directly onto original positions
-      for (const block of textBlocksToUse) {
-        const xIn = (block.x / fullPage.widthPt) * slideWidthInches;
-        const yIn = (block.y / fullPage.heightPt) * slideHeightInches;
-        const wIn = Math.min(
-          slideWidthInches - xIn,
-          Math.max(0.6, (block.width / fullPage.widthPt) * slideWidthInches * 1.1)
-        );
-        const hIn = Math.min(
-          slideHeightInches - yIn,
-          Math.max(0.3, (block.height / fullPage.heightPt) * slideHeightInches * 1.15)
-        );
-
-        // Clamped font size in pt
-        const fontSizePt = Math.max(9, Math.min(48, Math.round(block.fontSize * 0.95)));
-
-        // Create editable text box overlay (transparent background with dark or white text)
-        slide.addText(block.text, {
-          x: xIn,
-          y: yIn,
-          w: wIn,
-          h: hIn,
-          fontSize: fontSizePt,
-          fontFace: 'Arial',
-          color: '0F172A',
-          bold: block.isHeading,
-          margin: 0,
-          wrap: true,
-          fill: { color: 'FFFFFF', transparency: 85 }, // Semi-translucent for readability and editing
-        });
+      if (textBlocksToUse.length > 0) {
+        slide.addNotes(textBlocksToUse.map((b) => b.text).join('\n\n'));
       }
     } else {
-      // ─── Mode 2: Editable Content ────────────────────────────────────────────
-      // Clean slide layout where text and shapes are native PowerPoint objects
-      slide.background = { color: 'FFFFFF' };
+      // ─── Mode 2: Editable Output ──────────────────────────────────────────────
+      slide.background = { color: fullPage.pageBgColor || 'FFFFFF' };
 
-      // Optional decorative header bar
-      slide.addShape(pptx.ShapeType.rect, {
-        x: 0,
-        y: 0,
-        w: slideWidthInches,
-        h: 0.1,
-        fill: { color: '2563EB' },
-        line: { color: '2563EB', width: 0 },
-      });
-
-      // If slide had minimal text and is scanned, also provide the source image as a reference card
       if (isScanned && textBlocksToUse.length === 0) {
         slide.addImage({
           data: fullPage.imageDataUrl,
-          x: 0.5,
-          y: 0.5,
-          w: slideWidthInches - 1,
-          h: slideHeightInches - 1,
+          x: fit.offsetX,
+          y: fit.offsetY,
+          w: fit.drawW,
+          h: fit.drawH,
         });
         continue;
       }
 
-      // Add structured text boxes
-      let currentTopY = 0.5;
+      const graphics = fullPage.graphics || [];
 
-      for (const block of textBlocksToUse) {
-        const xIn = Math.max(0.5, (block.x / fullPage.widthPt) * (slideWidthInches - 1));
-        const originalY = (block.y / fullPage.heightPt) * (slideHeightInches - 1);
-        const yIn = Math.max(currentTopY, originalY);
-        const wIn = Math.min(slideWidthInches - xIn - 0.5, Math.max(2, (block.width / fullPage.widthPt) * slideWidthInches));
-        const hIn = Math.max(0.35, (block.height / fullPage.heightPt) * slideHeightInches);
+      // 1. Place background vector shapes (cards, panels, rule dividers)
+      for (const g of graphics) {
+        if (g.type !== 'shape') continue;
+        const xIn = fit.offsetX + g.x * ptToInX;
+        const yIn = fit.offsetY + g.y * ptToInY;
+        const wIn = Math.max(0.04, g.width * ptToInX);
+        const hIn = Math.max(0.02, g.height * ptToInY);
 
-        const isTitle = block.isHeading || block.fontSize > 20;
-        const fontSizePt = isTitle
-          ? Math.max(18, Math.min(36, Math.round(block.fontSize)))
-          : Math.max(10, Math.min(16, Math.round(block.fontSize)));
-
-        slide.addText(block.text, {
+        slide.addShape(pptx.ShapeType.rect, {
           x: xIn,
           y: yIn,
           w: wIn,
           h: hIn,
-          fontSize: fontSizePt,
-          fontFace: 'Segoe UI',
-          color: isTitle ? '0F172A' : '334155',
-          bold: isTitle,
-          wrap: true,
-          margin: 4,
+          fill: g.fillColor ? { color: g.fillColor } : undefined,
+          line: g.strokeColor
+            ? { color: g.strokeColor, width: Math.max(0.5, g.lineWidthPt || 0.75) }
+            : { color: g.fillColor || 'FFFFFF', width: 0 },
         });
+      }
 
-        currentTopY = Math.min(slideHeightInches - 0.8, yIn + hIn + 0.15);
+      // 2. Place cropped embedded raster images cleanly at exact PDF coordinates
+      for (const g of graphics) {
+        if (g.type !== 'image' || !g.imageDataUrl) continue;
+        slide.addImage({
+          data: g.imageDataUrl,
+          x: fit.offsetX + g.x * ptToInX,
+          y: fit.offsetY + g.y * ptToInY,
+          w: Math.max(0.1, g.width * ptToInX),
+          h: Math.max(0.1, g.height * ptToInY),
+        });
+      }
+
+      // 3. Reconstruct detected structured tables cleanly
+      const { tables, consumedBlocks } = detectTablesFromBlocks(textBlocksToUse);
+      for (const table of tables) {
+        const tableRows = table.rows.map((row, rowIdx) =>
+          row.map((cell) => ({
+            text: cell.text,
+            options: {
+              bold: rowIdx === 0,
+              fontSize: 10,
+              color: rowIdx === 0 ? '0F172A' : '334155',
+              fill: { color: rowIdx === 0 ? 'F1F5F9' : 'FFFFFF' },
+              border: { pt: 0.75, color: 'CBD5E1' },
+            },
+          }))
+        );
+        slide.addTable(tableRows, {
+          x: fit.offsetX + table.x * ptToInX,
+          y: fit.offsetY + table.y * ptToInY,
+          w: Math.max(1.5, Math.min(fit.drawW - table.x * ptToInX, table.width * ptToInX * 1.05)),
+          fontFace: 'Calibri',
+          autoPage: false,
+        });
+      }
+
+      // 4. Reconstruct remaining editable text boxes with real colors, fonts, alignment, & styles
+      const fontScale = ptToInY * 72; // scale points faithfully if mixed-size page was fitted
+      for (const block of textBlocksToUse) {
+        if (consumedBlocks.has(block)) continue;
+
+        const xIn = fit.offsetX + block.x * ptToInX;
+        const yIn = fit.offsetY + block.y * ptToInY;
+        const availableW = Math.max(0.4, fit.offsetX + fit.drawW - xIn);
+        // Slightly generous width cushion prevents unexpected premature wrapping from font metric variance
+        const wIn = Math.min(availableW, Math.max(0.35, block.width * ptToInX * 1.12 + 0.14));
+        const hIn = Math.max(0.22, block.height * ptToInY * 1.15);
+
+        const lineItems = block.lineItems;
+        const textRuns: PptxGenJS.TextProps[] = [];
+
+        if (lineItems && lineItems.length > 0) {
+          lineItems.forEach((lineSpans, lineIdx) => {
+            lineSpans.forEach((span, spanIdx) => {
+              const prev = spanIdx > 0 ? lineSpans[spanIdx - 1] : null;
+              const gapPt = prev ? span.x - (prev.x + prev.width) : 0;
+              const spacePrefix =
+                spanIdx > 0 && gapPt > span.fontSize * 0.16 && !span.text.startsWith(' ') ? ' ' : '';
+
+              textRuns.push({
+                text: `${spacePrefix}${span.text}`,
+                options: {
+                  fontSize: Math.max(6, Math.min(96, Math.round(span.fontSize * fontScale * 10) / 10)),
+                  fontFace: span.fontFamily || block.fontFamily || 'Calibri',
+                  color: span.color || block.color || '0F172A',
+                  bold: span.bold ?? block.bold ?? block.isHeading,
+                  italic: span.italic ?? block.italic,
+                  breakLine: spanIdx === lineSpans.length - 1 && lineIdx < lineItems.length - 1,
+                },
+              });
+            });
+          });
+        } else {
+          textRuns.push({
+            text: block.text,
+            options: {
+              fontSize: Math.max(6, Math.min(96, Math.round(block.fontSize * fontScale * 10) / 10)),
+              fontFace: block.fontFamily || 'Calibri',
+              color: block.color || '0F172A',
+              bold: block.bold ?? block.isHeading,
+              italic: block.italic,
+            },
+          });
+        }
+
+        const lineSpacingMult =
+          block.lineHeightPt && block.fontSize > 0
+            ? Math.max(0.95, Math.min(2.2, Number((block.lineHeightPt / block.fontSize).toFixed(2))))
+            : undefined;
+
+        slide.addText(textRuns, {
+          x: xIn,
+          y: yIn,
+          w: wIn,
+          h: hIn,
+          align: block.alignment || 'left',
+          valign: 'top',
+          margin: 0,
+          wrap: true,
+          rotate: block.rotationDeg || 0,
+          lineSpacingMultiple: lineSpacingMult,
+        });
       }
     }
   }
@@ -214,15 +294,22 @@ export async function convertPdfToPptx(
   });
 
   const pptxBlob = (await pptx.write({ outputType: 'blob' })) as Blob;
-
   const duration = Date.now() - startTime;
   const outFilename = filename.replace(/\.[^/.]+$/, '') + '.pptx';
 
-  if (ocrAppliedAnyPage) {
-    warnings.push('Optical Character Recognition (OCR) was used on scanned slides. Text accuracy may vary.');
+  if (mode === 'preserve-layout') {
+    warnings.push(
+      'Visually Faithful mode: Each page is rendered at high resolution to preserve exact PDF appearance and dimensions; slide graphics are image-based (extracted text is available in Speaker Notes).'
+    );
+  } else {
+    warnings.push(
+      'Editable Output mode: Text boxes, colors, fonts, tables, vector shapes, and embedded images are reconstructed natively. Proprietary embedded PDF fonts not installed on your device will fall back to system equivalents.'
+    );
   }
 
-  warnings.push('Fonts and complex shapes may require minor formatting adjustments in PowerPoint.');
+  if (ocrAppliedAnyPage) {
+    warnings.push('OCR was applied to scanned/raster slides.');
+  }
 
   onProgress?.({
     stage: 'Conversion complete!',
@@ -245,4 +332,3 @@ export async function convertPdfToPptx(
     },
   };
 }
-

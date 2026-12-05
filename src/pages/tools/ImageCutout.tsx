@@ -13,7 +13,7 @@ export function ImageCutout() {
   const [progress, setProgress] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [engineMode, setEngineMode] = useState<'ai' | 'browser'>('ai');
-  const [tolerance, setTolerance] = useState<number>(32);
+  const [tolerance, setTolerance] = useState<number>(28);
   const [serverAIConfigured, setServerAIConfigured] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -68,6 +68,8 @@ export function ImageCutout() {
         await new Promise((r) => setTimeout(r, 60));
         const output = await removeBackgroundClientCanvas(originalUrl, {
           tolerance,
+          edgeFeather: 2,
+          refineEdges: true,
           subjectFocus: 'center',
         });
         setProcessedUrl(output);

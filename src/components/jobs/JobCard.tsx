@@ -1,20 +1,28 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Calendar, MapPin, GraduationCap, Users, ExternalLink,
-  ChevronRight, Building2, Clock, ShieldCheck
+  MapPin, GraduationCap, Users, ExternalLink,
+  ChevronRight, Clock, ShieldCheck, AlertCircle
 } from 'lucide-react';
 import { GovtJob } from '../../types/jobs';
-import { computeJobStatus, formatGovtDate, getStatusBadgeStyle } from '../../data/jobs/helpers';
+import {
+  computeJobStatus,
+  formatGovtDate,
+  getStatusBadgeStyle,
+  isValidOfficialJobUrl,
+} from '../../data/jobs/helpers';
 
 interface JobCardProps {
   job: GovtJob;
   compact?: boolean;
 }
 
-export function JobCard({ job, compact = false }: JobCardProps) {
+export function JobCard({ job }: JobCardProps) {
   const status = computeJobStatus(job.startDate, job.lastDate);
   const badgeStyle = getStatusBadgeStyle(status);
+  const isLiveVerified = job.verificationStatus === 'verified-live';
+  const hasValidNoticeUrl = isValidOfficialJobUrl(job.officialNotificationUrl);
+  const hasValidApplyUrl = isValidOfficialJobUrl(job.officialApplyUrl);
 
   return (
     <article
@@ -43,6 +51,24 @@ export function JobCard({ job, compact = false }: JobCardProps) {
             aria-label={`Status: ${status}`}
           >
             {status}
+          </span>
+        </div>
+
+        {/* Source Verification Pill */}
+        <div className="mb-2 flex items-center gap-2 flex-wrap">
+          {isLiveVerified ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-semibold">
+              <ShieldCheck className="size-3" />
+              Verified Live ({job.shortOrg})
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold">
+              <AlertCircle className="size-3" />
+              Curated Reference • Verify on Portal
+            </span>
+          )}
+          <span className="text-[10px] text-[#64748B]">
+            Checked: {formatGovtDate(job.lastVerifiedDate)}
           </span>
         </div>
 
@@ -80,9 +106,12 @@ export function JobCard({ job, compact = false }: JobCardProps) {
           <div className="flex items-center gap-1.5 col-span-2 text-[11px] text-[#64748B]">
             <Clock className="size-3.5 text-amber-600 shrink-0" />
             <span>
-              Apply by: <strong className="text-[#0F172A]">{formatGovtDate(job.lastDate)}</strong>
+              Apply by:{' '}
+              <strong className="text-[#0F172A]">
+                {job.lastDate ? formatGovtDate(job.lastDate) : 'See Official Circular'}
+              </strong>
               {job.startDate && (
-                <span className="text-slate-400"> (Started {formatGovtDate(job.startDate)})</span>
+                <span className="text-slate-400"> (From {formatGovtDate(job.startDate)})</span>
               )}
             </span>
           </div>
@@ -95,30 +124,30 @@ export function JobCard({ job, compact = false }: JobCardProps) {
           to={`/jobs/${job.slug}`}
           className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:text-[#1D4ED8] transition-colors"
         >
-          View Full Details <ChevronRight className="size-3.5" />
+          View Details <ChevronRight className="size-3.5" />
         </Link>
 
         <div className="flex items-center gap-2">
-          {job.officialNotificationUrl && (
+          {hasValidNoticeUrl && (
             <a
               href={job.officialNotificationUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#475569] bg-slate-50 hover:bg-slate-100 border border-[#E2E8F0] rounded-lg transition-colors"
-              title="Official Notification Link"
+              title={`Official notification on ${job.sourceUrl}`}
             >
               Notice <ExternalLink className="size-3" />
             </a>
           )}
 
-          {status !== 'CLOSED' && job.officialApplyUrl && (
+          {status !== 'CLOSED' && hasValidApplyUrl && (
             <a
               href={job.officialApplyUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-lg transition-colors shadow-xs"
             >
-              Apply Online <ExternalLink className="size-3" />
+              Official Portal <ExternalLink className="size-3" />
             </a>
           )}
         </div>
@@ -126,4 +155,3 @@ export function JobCard({ job, compact = false }: JobCardProps) {
     </article>
   );
 }
-

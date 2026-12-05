@@ -1,22 +1,28 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, Image as ImageIcon, FileText, Code2, GraduationCap,
-  Briefcase, ShieldCheck, ChevronRight, Zap, Lock, Download,
-  Sparkles, Scissors, Maximize2, Building2, Train, CreditCard,
-  CheckCircle2, ExternalLink, Presentation, Table, Layers
+  ArrowRight, Image as ImageIcon, FileText, Code2,
+  ChevronRight, Zap, Lock, Download,
+  Sparkles, Scissors, Maximize2, ShieldCheck,
+  Presentation, Table, RefreshCw, Clock, ExternalLink
 } from 'lucide-react';
-import { TOOLS, CATEGORIES, getFeaturedTools, getToolsByCategory } from '../data/tools';
+import { TOOLS, getOrderedCategories, getFeaturedTools, getToolsByCategory } from '../data/tools';
 import { ToolCard, CategoryCard } from '../components/ui/Cards';
 import { SearchBar } from '../components/layout/Header';
 import { SEO } from '../components/common/SEO';
 import { JobCard } from '../components/jobs/JobCard';
+import { CurvedVideoCarousel } from '../components/home/CurvedVideoCarousel';
+import { HandDrawnAnnotations } from '../components/home/HandDrawnAnnotations';
 import {
+  DEFAULT_OFFICIAL_SOURCES,
+  fetchLiveGovtJobsState,
+  getActiveGovtJobs,
   getLatestJobs,
   getJobsByCategory,
   getAdmitCards,
   getExamResults
 } from '../data/jobs';
+import type { GovtJob, OfficialJobSourceStatus } from '../types/jobs';
 
 // ─── Stats derived from actual data ──────────────────────────────────────────
 const LIVE_TOOLS = TOOLS.filter((t) => t.status === 'live').length;
@@ -24,59 +30,181 @@ const LIVE_TOOLS = TOOLS.filter((t) => t.status === 'live').length;
 // ─── Hero Section ─────────────────────────────────────────────────────────────
 
 function HeroSection() {
+  const badgeRef = useRef<HTMLDivElement | null>(null);
+  const headlineRef = useRef<HTMLHeadingElement | null>(null);
+  const subtextRef = useRef<HTMLParagraphElement | null>(null);
+  const carouselWrapRef = useRef<HTMLDivElement | null>(null);
+  const ctaRef = useRef<HTMLDivElement | null>(null);
+  const hasAnimatedRef = useRef(false);
+
+  // One-time Reelmark-inspired entrance choreography via Web Animations API
+  useEffect(() => {
+    if (hasAnimatedRef.current) return;
+    hasAnimatedRef.current = true;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reducedMotion) return;
+
+    const runAnim = (
+      el: HTMLElement | null,
+      keyframes: Keyframe[],
+      duration: number,
+      delay: number
+    ) => {
+      if (!el || typeof el.animate !== 'function') return;
+      el.animate(keyframes, {
+        duration,
+        delay,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'both',
+      });
+    };
+
+    // 2. Badge pops in
+    runAnim(
+      badgeRef.current,
+      [
+        { opacity: 0, transform: 'scale(0.9) translateY(8px)' },
+        { opacity: 1, transform: 'scale(1) translateY(0)' },
+      ],
+      380,
+      90
+    );
+
+    // 3. Headline rises out of blur
+    runAnim(
+      headlineRef.current,
+      [
+        { opacity: 0, transform: 'translateY(18px)', filter: 'blur(8px)' },
+        { opacity: 1, transform: 'translateY(0)', filter: 'blur(0px)' },
+      ],
+      540,
+      160
+    );
+
+    // 4. Supporting text fades in
+    runAnim(
+      subtextRef.current,
+      [
+        { opacity: 0, transform: 'translateY(10px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      440,
+      260
+    );
+
+    // 5. Carousel rises into view
+    runAnim(
+      carouselWrapRef.current,
+      [
+        { opacity: 0, transform: 'translateY(22px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      580,
+      340
+    );
+
+    // 6. CTA scales in
+    runAnim(
+      ctaRef.current,
+      [
+        { opacity: 0, transform: 'scale(0.95) translateY(10px)' },
+        { opacity: 1, transform: 'scale(1) translateY(0)' },
+      ],
+      440,
+      440
+    );
+  }, []);
+
   return (
-    <section className="relative pt-16 pb-12 overflow-hidden">
-      {/* Subtle background pattern */}
-      <div className="absolute inset-0 -z-10" aria-hidden="true">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[500px] bg-gradient-to-b from-blue-50/70 to-transparent rounded-full blur-3xl" />
+    <section className="relative pt-7 sm:pt-10 pb-10 sm:pb-12 overflow-x-clip">
+      {/* Subtle Zenvio blue radial glow */}
+      <div className="absolute inset-0 -z-10 pointer-events-none" aria-hidden="true">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[920px] h-[520px] bg-gradient-to-b from-[#EFF6FF] via-[#DBEAFE]/30 to-transparent rounded-full blur-3xl" />
       </div>
 
+      {/* Centered Copy Header */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 text-center">
-        {/* Badge */}
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EFF6FF] border border-blue-200 text-[#1D4ED8] text-xs font-semibold mb-6">
-          <div className="size-1.5 rounded-full bg-[#2563EB] animate-pulse" />
-          Zenvio FXO • {LIVE_TOOLS} free online tools • No sign-up required
+        {/* Hero Badge */}
+        <div
+          ref={badgeRef}
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-xs font-semibold mb-4 shadow-xs"
+        >
+          <span className="size-1.5 rounded-full bg-[#2563EB] animate-pulse" aria-hidden="true" />
+          Your All-in-One Digital Toolkit • {LIVE_TOOLS} Free Tools
         </div>
 
-        <h1 className="text-4xl sm:text-5xl font-black text-[#0F172A] tracking-tight leading-tight">
-          <span className="block text-2xl sm:text-3xl font-extrabold text-[#2563EB] mb-1">Zenvio FXO</span>
-          Everyday Tasks.
+        {/* Display Headline (Inter Tight, 38-56px on mobile, large bold desktop) */}
+        <h1
+          ref={headlineRef}
+          className="font-display text-[42px] sm:text-6xl lg:text-[68px] font-black text-[#0F172A] tracking-tight leading-[1.04]"
+        >
+          Every Tool.
           <br />
-          <span className="text-[#2563EB]">Made Effortless.</span>
+          <span className="text-[#2563EB]">One Platform.</span>
         </h1>
 
-        <p className="mt-5 text-lg text-[#475569] max-w-2xl mx-auto leading-relaxed">
-          Discover Zenvio FXO, an online platform for useful digital tools, including QR code generation,
-          text utilities, and productivity tools. Explore the available tools in one place — all running
-          securely in your browser.
+        {/* Supporting Text (above carousel) */}
+        <p
+          ref={subtextRef}
+          className="mt-3 sm:mt-4 text-base sm:text-lg text-[#475569] max-w-2xl mx-auto leading-relaxed"
+        >
+          Powerful tools for PDFs, images, AI, documents, and more. Everything you need, all in one place.
         </p>
+      </div>
 
-        {/* Search */}
-        <div className="mt-8 max-w-lg mx-auto">
-          <SearchBar placeholder="Search tools — try 'compress', 'PDF', 'QR code'…" className="text-base" />
-        </div>
+      {/* Curved Cylindrical Carousel + Hand-Drawn Zenvio Blue Annotations */}
+      <div
+        ref={carouselWrapRef}
+        className="relative max-w-7xl mx-auto mt-5 sm:mt-6 px-2 sm:px-6"
+      >
+        <HandDrawnAnnotations />
+        <CurvedVideoCarousel />
+      </div>
 
-        {/* CTA Buttons */}
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      {/* Primary CTA + Quick Search + Trust Signals (below carousel) */}
+      <div
+        ref={ctaRef}
+        className="max-w-3xl mx-auto px-4 sm:px-6 mt-5 sm:mt-7 text-center"
+      >
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <Link
             to="/tools"
-            className="inline-flex items-center gap-2 px-6 py-3 bg-[#2563EB] text-white font-semibold rounded-xl hover:bg-[#1D4ED8] active:bg-[#1D4ED8] transition-colors shadow-sm"
+            className="inline-flex items-center gap-2 px-7 py-3.5 bg-[#2563EB] text-white font-semibold rounded-xl hover:bg-[#1D4ED8] active:bg-[#1D4ED8] transition-colors shadow-brand text-sm sm:text-base"
           >
             Explore All Tools <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
           <a
             href="#categories"
-            className="inline-flex items-center gap-2 px-6 py-3 border border-[#E2E8F0] bg-white text-[#475569] font-semibold rounded-xl hover:border-slate-300 hover:text-[#0F172A] hover:bg-slate-50 transition-colors"
+            className="inline-flex items-center gap-2 px-6 py-3.5 border border-[#E2E8F0] bg-white text-[#475569] font-semibold rounded-xl hover:border-slate-300 hover:text-[#0F172A] hover:bg-slate-50 transition-colors text-sm sm:text-base"
           >
             Browse Categories
           </a>
         </div>
 
+        {/* Preserved Quick Search */}
+        <div className="mt-6 max-w-lg mx-auto text-left">
+          <SearchBar placeholder="Search tools — try 'compress', 'PDF', 'QR code'…" className="text-base" />
+        </div>
+
         {/* Trust signals */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-[#64748B]">
-          <span className="flex items-center gap-1.5"><Lock className="size-4 text-[#2563EB]" />Files never uploaded</span>
-          <span className="flex items-center gap-1.5"><Zap className="size-4 text-[#2563EB]" />Instant processing</span>
-          <span className="flex items-center gap-1.5"><Download className="size-4 text-[#2563EB]" />No watermarks</span>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-sm text-[#64748B]">
+          <span className="flex items-center gap-1.5">
+            <Lock className="size-4 text-[#2563EB]" aria-hidden="true" />
+            Files never uploaded
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Zap className="size-4 text-[#2563EB]" aria-hidden="true" />
+            Instant processing
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Download className="size-4 text-[#2563EB]" aria-hidden="true" />
+            No watermarks
+          </span>
         </div>
       </div>
     </section>
@@ -315,46 +443,89 @@ function AIImageToolsSection() {
 
 function GovernmentJobsSection() {
   const [tab, setTab] = useState<'latest' | 'tamil-nadu' | 'central' | 'railway' | 'admit-cards' | 'results'>('latest');
+  const [activeJobs, setActiveJobs] = useState<GovtJob[]>(() => getActiveGovtJobs());
+  const [sources, setSources] = useState<OfficialJobSourceStatus[]>(DEFAULT_OFFICIAL_SOURCES);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
+  const [syncing, setSyncing] = useState<boolean>(true);
+
+  const syncJobs = useCallback(async (force = false) => {
+    setSyncing(true);
+    try {
+      const res = await fetchLiveGovtJobsState(force);
+      setActiveJobs(res.jobs);
+      setSources(res.sources);
+      setLastSyncedAt(res.lastSyncedAt);
+    } finally {
+      setSyncing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    syncJobs(false);
+  }, [syncJobs]);
 
   const jobsByTab = {
-    latest: getLatestJobs(4),
-    'tamil-nadu': getJobsByCategory('tamil-nadu').slice(0, 4),
-    central: getJobsByCategory('central-government').slice(0, 4),
-    railway: getJobsByCategory('railway').slice(0, 4),
-    'admit-cards': getAdmitCards(4),
-    results: getExamResults(4),
+    latest: getLatestJobs(4, activeJobs),
+    'tamil-nadu': getJobsByCategory('tamil-nadu', { activeOnly: true, jobs: activeJobs }).slice(0, 4),
+    central: getJobsByCategory('central-government', { activeOnly: true, jobs: activeJobs }).slice(0, 4),
+    railway: getJobsByCategory('railway', { activeOnly: true, jobs: activeJobs }).slice(0, 4),
+    'admit-cards': getAdmitCards(4, activeJobs),
+    results: getExamResults(4, activeJobs),
   };
 
   const currentJobs = jobsByTab[tab] || [];
+  const verifiedCount = sources.filter((s) => s.status === 'verified').length;
 
   return (
     <section className="py-12 border-t border-[#E2E8F0] bg-slate-50/50">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-4">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100/80 text-emerald-800 text-xs font-bold mb-2">
-              <ShieldCheck className="size-3.5 text-emerald-600" /> Gazetted & Authoritative
+              <ShieldCheck className="size-3.5 text-emerald-600" /> Official Portals • UPSC, SSC, TNPSC, RRB, SBI, AFCAT, MHA
             </div>
             <h2 className="text-2xl font-bold text-[#0F172A]">Government Jobs & Notifications</h2>
             <p className="mt-1 text-sm text-[#475569]">
-              Discover the latest government job notifications, recruitment updates, admit cards, and exam results.
+              Active recruitment updates with expired deadlines automatically removed and direct official portal links.
             </p>
           </div>
           <Link
             to="/jobs"
             className="flex items-center gap-1 text-sm font-semibold text-[#2563EB] hover:text-[#1D4ED8] transition-colors self-start sm:self-auto"
           >
-            View All Jobs & Notices <ChevronRight className="size-4" />
+            View All Jobs & Source Status <ChevronRight className="size-4" />
           </Link>
+        </div>
+
+        {/* Real-time Sync Timestamp & Refresh */}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5 text-xs text-[#64748B]">
+          <div className="flex items-center gap-2">
+            <Clock className="size-3.5 text-[#2563EB]" />
+            <span>
+              {syncing
+                ? 'Syncing official government portals…'
+                : lastSyncedAt
+                ? `Last checked: ${new Date(lastSyncedAt).toLocaleString('en-IN')} • ${verifiedCount}/${sources.length} live feeds verified`
+                : 'Ready to sync official portals'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => syncJobs(true)}
+            disabled={syncing}
+            className="inline-flex items-center gap-1 font-semibold text-[#2563EB] hover:underline disabled:opacity-50"
+          >
+            <RefreshCw className={`size-3 ${syncing ? 'animate-spin' : ''}`} /> Refresh Live Status
+          </button>
         </div>
 
         {/* Category Filter Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 text-xs scrollbar-none">
           {[
-            { id: 'latest', label: 'Latest Jobs' },
-            { id: 'tamil-nadu', label: 'Tamil Nadu Jobs' },
-            { id: 'central', label: 'Central Government Jobs' },
-            { id: 'railway', label: 'Railway Jobs' },
+            { id: 'latest', label: 'Active Jobs' },
+            { id: 'tamil-nadu', label: 'Tamil Nadu (TNPSC)' },
+            { id: 'central', label: 'Central Govt (MHA)' },
+            { id: 'railway', label: 'Railway (RRB)' },
             { id: 'admit-cards', label: 'Admit Cards' },
             { id: 'results', label: 'Results' },
           ].map((item) => (
@@ -372,12 +543,38 @@ function GovernmentJobsSection() {
           ))}
         </div>
 
-        {/* Featured Job Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {currentJobs.map((job) => (
-            <JobCard key={job.id} job={job} />
-          ))}
-        </div>
+        {/* Active Job Cards or Honest Official Links Fallback */}
+        {currentJobs.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {currentJobs.map((job) => (
+              <JobCard key={job.id} job={job} />
+            ))}
+          </div>
+        ) : (
+          <div className="p-6 bg-white rounded-2xl border border-[#E2E8F0] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-bold text-[#0F172A]">
+                No active (non-expired) notices in this tab right now
+              </p>
+              <p className="text-xs text-[#64748B] mt-1">
+                Expired notifications are removed automatically. Check the verified official portals directly for upcoming cycles.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {sources.slice(0, 4).map((src) => (
+                <a
+                  key={src.id}
+                  href={src.notificationsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-slate-50 hover:bg-blue-50 text-[#2563EB] border border-[#E2E8F0] rounded-lg"
+                >
+                  {src.shortName} <ExternalLink className="size-3" />
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -417,17 +614,18 @@ function FeaturedTools() {
 // ─── Categories Grid ───────────────────────────────────────────────────────────
 
 function CategoriesGrid() {
+  const orderedCategories = getOrderedCategories();
   return (
     <section id="categories" className="py-12 bg-slate-50/50 border-y border-[#E2E8F0]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="mb-8">
           <h2 className="text-xl font-bold text-[#0F172A]">Browse by Category</h2>
           <p className="mt-1.5 text-sm text-[#475569] max-w-lg">
-            Curated tool collections for specific tasks — find what you need without hunting.
+            Curated tool collections in stable category order — find what you need without hunting.
           </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {CATEGORIES.map((cat) => (
+          {orderedCategories.map((cat) => (
             <CategoryCard
               key={cat.id}
               categoryId={cat.id}

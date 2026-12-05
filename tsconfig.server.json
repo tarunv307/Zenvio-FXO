@@ -12,5 +12,5 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false
   },
-  "include": ["api", "src/server"]
+  "include": ["api", "src/server", "src/types/jobs.ts", "src/data/jobs/helpers.ts"]
 }

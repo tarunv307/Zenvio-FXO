@@ -7,23 +7,34 @@ import {
   AlertTriangle,
   Info,
   Layers,
-  ArrowRight,
+  Edit3,
+  Eye,
+  ScanText,
 } from 'lucide-react';
 import { FileUploadZone } from '../../components/ui/FileUpload';
 import { Button } from '../../components/ui/FormElements';
 import { downloadBlob, formatBytes } from '../../utils/file';
 import { inspectPdfDocument } from '../../services/documentConversion/pdfRenderer';
 import { convertPdfToDocx } from '../../services/documentConversion/pdfToDocx';
-import type { ConversionResult, ConversionProgress } from '../../services/documentConversion/types';
+import type {
+  ConversionResult,
+  ConversionProgress,
+  DocxConversionMode,
+} from '../../services/documentConversion/types';
 
 export function PDFToWord() {
   const [file, setFile] = useState<File | null>(null);
   const [pdfInfo, setPdfInfo] = useState<{
     pageCount: number;
+    firstPageWidthPt: number;
+    firstPageHeightPt: number;
     thumbnailDataUrl: string;
+    pageThumbnails: string[];
     hasDigitalText: boolean;
   } | null>(null);
 
+  const [mode, setMode] = useState<DocxConversionMode>('editable-content');
+  const [enableOcr, setEnableOcr] = useState<boolean>(true);
   const [processing, setProcessing] = useState<boolean>(false);
   const [progress, setProgress] = useState<ConversionProgress | null>(null);
   const [result, setResult] = useState<ConversionResult | null>(null);
@@ -56,6 +67,10 @@ export function PDFToWord() {
     try {
       const buffer = await file.arrayBuffer();
       const convResult = await convertPdfToDocx(buffer, file.name, {
+        mode,
+        includeImages: true,
+        detectTables: true,
+        enableOcr,
         onProgress: (p) => setProgress(p),
       });
 
@@ -119,6 +134,14 @@ export function PDFToWord() {
                   <span>{formatBytes(file.size)}</span>
                   <span>•</span>
                   <span>{pdfInfo?.pageCount || 1} pages</span>
+                  {pdfInfo && (
+                    <>
+                      <span>•</span>
+                      <span>
+                        {Math.round(pdfInfo.firstPageWidthPt)}×{Math.round(pdfInfo.firstPageHeightPt)} pt
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -130,10 +153,84 @@ export function PDFToWord() {
 
           {!result && (
             <div className="space-y-5">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                  Select Conversion Mode
+                </label>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setMode('preserve-layout')}
+                    className={`text-left p-4 rounded-xl border-2 transition-all cursor-pointer ${
+                      mode === 'preserve-layout'
+                        ? 'border-blue-600 bg-blue-50/40 shadow-xs'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <Layers className="size-4 text-blue-600" />
+                        <span className="text-sm font-bold text-slate-900">Visually Faithful</span>
+                      </div>
+                      {mode === 'preserve-layout' && <div className="size-2 rounded-full bg-blue-600" />}
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Inserts a high-resolution image for every page matching original PDF size & proportions. Best for brochures/scans (not directly text-editable).
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setMode('editable-content')}
+                    className={`text-left p-4 rounded-xl border-2 transition-all cursor-pointer ${
+                      mode === 'editable-content'
+                        ? 'border-blue-600 bg-blue-50/40 shadow-xs'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <Edit3 className="size-4 text-indigo-600" />
+                        <span className="text-sm font-bold text-slate-900">Editable Output</span>
+                      </div>
+                      {mode === 'editable-content' && <div className="size-2 rounded-full bg-blue-600" />}
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Reconstructs styled paragraphs, font sizes, colors, bold/italic, alignment, 2-column layouts, tables, and images into editable Word elements.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              {mode === 'editable-content' && (
+                <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                  <div className="flex items-center gap-2.5">
+                    <ScanText className="size-4 text-slate-700" />
+                    <div>
+                      <p className="text-xs font-semibold text-slate-900">OCR for Scanned Pages</p>
+                      <p className="text-[11px] text-slate-500">
+                        Extract editable text from image-only pages (falls back to page image if none found)
+                      </p>
+                    </div>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={enableOcr}
+                      onChange={(e) => setEnableOcr(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-10 h-5 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600" />
+                  </label>
+                </div>
+              )}
+
               <div className="flex items-start gap-3 p-3.5 bg-blue-50/60 border border-blue-100 rounded-xl text-blue-900">
                 <Info className="size-4 text-blue-600 shrink-0 mt-0.5" />
                 <p className="text-xs leading-relaxed">
-                  Headings, body paragraphs, and lists will be converted into native Word styles for easy editing and formatting.
+                  {mode === 'preserve-layout'
+                    ? 'Visually Faithful mode preserves exact appearance and page proportions; text inside embedded page images cannot be directly edited in Word.'
+                    : 'Editable Output preserves exact page size, inferred margins, colors, fonts, alignment, tables, and embedded images. Proprietary fonts not installed locally fall back to system equivalents.'}
                 </p>
               </div>
 
@@ -193,7 +290,8 @@ export function PDFToWord() {
                   <div>
                     <h4 className="text-sm font-bold text-emerald-950">Word Document Ready!</h4>
                     <p className="text-xs text-emerald-800 mt-0.5">
-                      {result.filename} • {formatBytes(result.metadata?.convertedSize || 0)}
+                      {result.filename} • {formatBytes(result.metadata?.convertedSize || 0)} •{' '}
+                      {mode === 'preserve-layout' ? 'Visually faithful' : 'Editable document'}
                     </p>
                   </div>
                 </div>
@@ -208,6 +306,28 @@ export function PDFToWord() {
                   Download Word (.docx)
                 </Button>
               </div>
+
+              {pdfInfo?.pageThumbnails && pdfInfo.pageThumbnails.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-bold uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
+                    <Eye className="size-3.5 text-blue-600" /> Source Page Preview ({pdfInfo.pageThumbnails.length} of {pdfInfo.pageCount} pages)
+                  </span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {pdfInfo.pageThumbnails.map((thumb, idx) => (
+                      <div key={idx} className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden p-1.5">
+                        <img
+                          src={thumb}
+                          alt={`Page ${idx + 1} preview`}
+                          className="w-full h-28 object-contain rounded-lg bg-white"
+                        />
+                        <p className="text-[11px] font-medium text-slate-600 text-center mt-1">
+                          Page {idx + 1}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {result.warnings && result.warnings.length > 0 && (
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">

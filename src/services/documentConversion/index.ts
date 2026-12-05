@@ -14,12 +14,19 @@ import { convertWordToPdf } from './wordToPdf';
 import { convertPowerPointToPdf } from './powerpointToPdf';
 import { convertPdfToExcel } from './pdfToExcel';
 import { convertHtmlToPdf } from './htmlToPdf';
-import type { DocumentFormat, ConversionResult, ProgressCallback, PptxConversionMode } from './types';
+import type {
+  DocumentFormat,
+  ConversionResult,
+  ProgressCallback,
+  PptxConversionMode,
+  DocxConversionMode,
+} from './types';
 
 export interface UniversalConvertOptions {
   sourceFormat: DocumentFormat;
   targetFormat: DocumentFormat;
   pptxMode?: PptxConversionMode;
+  docxMode?: DocxConversionMode;
   enableOcr?: boolean;
   onProgress?: ProgressCallback;
 }
@@ -31,7 +38,14 @@ export async function executeDocumentConversion(
   file: File | { name: string; buffer: ArrayBuffer; text?: string },
   options: UniversalConvertOptions
 ): Promise<ConversionResult> {
-  const { sourceFormat, targetFormat, pptxMode = 'preserve-layout', enableOcr = true, onProgress } = options;
+  const {
+    sourceFormat,
+    targetFormat,
+    pptxMode = 'preserve-layout',
+    docxMode = 'editable-content',
+    enableOcr = true,
+    onProgress,
+  } = options;
 
   let buffer: ArrayBuffer;
   let filename = file.name;
@@ -54,6 +68,8 @@ export async function executeDocumentConversion(
   // 2. PDF to DOCX
   if (sourceFormat === 'pdf' && targetFormat === 'docx') {
     return await convertPdfToDocx(buffer, filename, {
+      mode: docxMode,
+      enableOcr,
       onProgress,
     });
   }
