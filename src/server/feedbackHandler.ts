@@ -14,12 +14,6 @@ function textValue(value: unknown, maxLength: number): string {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[char] || char);
-}
-
 export async function submitFeedback(input: FeedbackInput, clientId: string) {
   const now = Date.now();
   const current = requestCounts.get(clientId);
@@ -30,7 +24,7 @@ export async function submitFeedback(input: FeedbackInput, clientId: string) {
     ? { count: current.count + 1, resetAt: current.resetAt }
     : { count: 1, resetAt: now + 10 * 60 * 1000 });
 
-  // Honeypot: silently accept automated form fills without sending or storing them.
+  // Honeypot: silently accept automated form fills without storing them.
   if (textValue(input.website, 200)) {
     return { status: 200, body: { ok: true, emailSent: false } };
   }
@@ -48,29 +42,42 @@ export async function submitFeedback(input: FeedbackInput, clientId: string) {
       !['Yes', 'Maybe', 'No'].includes(recommend) || message.length < 5) {
     return { status: 400, body: { ok: false, error: 'Please complete the feedback form with valid details.' } };
   }
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
     return { status: 400, body: { ok: false, error: 'Please enter a valid email address.' } };
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceKey) {
-    return { status: 503, body: { ok: false, error: 'Feedback is temporarily unavailable. Please try again later.' } };
+  const sheetsUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
+  const sheetsSecret = process.env.GOOGLE_SHEETS_WEBHOOK_SECRET;
+  if (!sheetsUrl || !sheetsSecret) {
+    return { status: 503, body: { ok: false, error: 'Feedback is not connected yet. Please try again later.' } };
   }
 
-  const dbResponse = await fetch(`${supabaseUrl.replace(/\/$/, '')}/rest/v1/website_feedback`, {
-    method: 'POST',
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
-    },
-    body: JSON.stringify({ rating, experience, section, recommend, message, email: email || null }),
-  });
-  if (!dbResponse.ok) {
-    const detail = await dbResponse.text().catch(() => '');
-    console.error('Feedback database insert failed:', dbResponse.status, detail.slice(0, 300));
+  let sheetResponse: Response;
+  try {
+    sheetResponse = await fetch(sheetsUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        secret: sheetsSecret,
+        feedback: {
+          submittedAt: new Date().toISOString(),
+          rating,
+          experience,
+          section,
+          recommend,
+          message,
+          email: email || '',
+        },
+      }),
+    });
+  } catch (error) {
+    console.error('Google Sheets request failed:', error);
+    return { status: 502, body: { ok: false, error: 'We could not save your feedback right now. Please try again.' } };
+  }
+
+  const sheetResult = await sheetResponse.json().catch(() => ({})) as { ok?: boolean };
+  if (!sheetResponse.ok || !sheetResult.ok) {
+    console.error('Google Sheets insert failed:', sheetResponse.status);
     return { status: 502, body: { ok: false, error: 'We could not save your feedback right now. Please try again.' } };
   }
 
