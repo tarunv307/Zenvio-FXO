@@ -18,6 +18,26 @@ function aiDevServerPlugin(): Plugin {
         const rawUrl = req.url || '';
         const pathname = rawUrl.split('?')[0];
 
+        if (pathname === '/api/feedback' && req.method === 'POST') {
+          const { submitFeedback } = await import('./src/server/feedbackHandler');
+          let bodyStr = '';
+          req.on('data', (chunk) => { bodyStr += chunk; });
+          req.on('end', async () => {
+            try {
+              const body = JSON.parse(bodyStr || '{}');
+              const result = await submitFeedback(body, req.socket?.remoteAddress || 'local');
+              res.statusCode = result.status;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify(result.body));
+            } catch {
+              res.statusCode = 500;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ ok: false, error: 'Something went wrong. Please try again.' }));
+            }
+          });
+          return;
+        }
+
         if (pathname === '/api/ai/status' && req.method === 'GET') {
           const { getAIStatus } = await import('./src/server/aiHandler');
           res.setHeader('Content-Type', 'application/json');
