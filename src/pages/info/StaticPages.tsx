@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Shield, Lock, Cpu, Globe, ArrowRight, Mail, HelpCircle, FileText, CheckCircle2 } from 'lucide-react';
 import { SEO } from '../../components/common/SEO';
+import { FeedbackForm } from '../../components/common/FeedbackForm';
 
 export function AboutPage() {
   return (
@@ -298,32 +299,21 @@ export function ContactPage() {
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm p-8 space-y-6">
-          <div className="space-y-3">
+        <FeedbackForm />
+
+        <div className="mt-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-sm p-6 sm:p-8 space-y-4">
+          <div>
             <h2 className="text-lg font-bold text-[#0F172A]">Community & Open Feedback</h2>
-            <p className="text-sm text-[#475569] leading-relaxed">
-              Zenvio FXO is continuously being improved. If you encounter an issue with any tool or would like to request new features, the best way to reach out is via GitHub.
+            <p className="mt-2 text-sm text-[#475569] leading-relaxed">
+              Prefer GitHub? You can also report bugs, view the project, or contribute through our repository.
             </p>
           </div>
-
-          <div className="p-4 rounded-xl bg-slate-50 border border-[#E2E8F0] flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-bold text-[#0F172A]">GitHub Repository & Issues</p>
-              <p className="text-xs text-[#64748B]">Report bugs, view the project, or contribute</p>
-            </div>
-            <a
-              href="https://github.com/tarunv307"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2 bg-[#2563EB] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] transition-colors shrink-0"
-            >
-              Open GitHub
-            </a>
-          </div>
-
+          <a href="https://github.com/tarunv307/Zenvio-FXO" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center px-4 py-2 bg-[#2563EB] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] transition-colors">
+            Open GitHub Repository
+          </a>
           <div className="pt-4 border-t border-[#E2E8F0] text-xs text-[#64748B] flex items-center gap-2">
             <CheckCircle2 className="size-4 text-emerald-600" />
-            <span>Response time is typically within 24-48 hours.</span>
+            <span>Thank-you popup appears after successful submission. Email confirmation is sent when email delivery is configured.</span>
           </div>
         </div>
       </div>
