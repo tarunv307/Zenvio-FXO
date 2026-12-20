@@ -42,7 +42,7 @@ export async function submitFeedback(input: FeedbackInput, clientId: string) {
       !['Yes', 'Maybe', 'No'].includes(recommend) || message.length < 5) {
     return { status: 400, body: { ok: false, error: 'Please complete the feedback form with valid details.' } };
   }
-  if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { status: 400, body: { ok: false, error: 'Please enter a valid email address.' } };
   }
 
