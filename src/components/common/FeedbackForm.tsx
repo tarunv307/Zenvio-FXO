@@ -27,6 +27,7 @@ export function FeedbackForm() {
   const [notice, setNotice] = useState('');
   const [thankYouOpen, setThankYouOpen] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
+  const [submittedEmail, setSubmittedEmail] = useState('');
 
   const update = <K extends keyof FeedbackPayload>(key: K, value: FeedbackPayload[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -50,6 +51,7 @@ export function FeedbackForm() {
       }
 
       setEmailSent(Boolean(result.emailSent));
+      setSubmittedEmail(form.email);
       setThankYouOpen(true);
       setForm(initialForm);
     } catch (error) {
@@ -149,7 +151,7 @@ export function FeedbackForm() {
             <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 className="size-8" /></div>
             <h2 id="feedback-thanks-title" className="mt-4 text-2xl font-black text-[#0F172A]">Thank you!</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#475569]">Your feedback has been received. It helps us improve Zenvio FXO for everyone.</p>
-            {form.email && emailSent && <p className="mt-3 text-sm font-medium text-[#1D4ED8]">A thank-you email has been sent to your inbox.</p>}
+            {submittedEmail && emailSent && <p className="mt-3 text-sm font-medium text-[#1D4ED8]">A thank-you email has been sent to {submittedEmail}.</p>}
             <button type="button" onClick={() => setThankYouOpen(false)} className="mt-6 w-full rounded-xl bg-[#2563EB] px-5 py-3 text-sm font-semibold text-white hover:bg-[#1D4ED8]">Done</button>
             <p className="mt-3 text-xs text-[#94A3B8]">— Team Zenvio FXO</p>
           </div>
